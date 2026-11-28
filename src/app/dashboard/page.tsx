@@ -1,11 +1,11 @@
 "use client";
 
+import { useCargaInicial } from "@/hooks/useCargaInicial";
 import { resumirVentas } from "@/lib/resumenFinanciero";
-
 import { usePerfilSistema } from "@/components/AccesoSistema";
 import ResumenPorRol from "@/components/ResumenPorRol";
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import {
     AlertTriangle,
     ArrowRight,
@@ -465,10 +465,7 @@ function ResumenAdministrador() {
         }
     }
 
-    useEffect(() => {
-        cargarDatos();
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, []);
+    useCargaInicial(cargarDatos);
 
     const ventasHoy = ventas.filter(
         (venta) => venta.fecha === hoy && venta.estado !== "Anulada"

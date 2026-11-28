@@ -1,9 +1,10 @@
 "use client";
 
+import { useCargaInicial } from "@/hooks/useCargaInicial";
 import { usePerfilSistema } from "@/components/AccesoSistema";
 import ResumenPorRol from "@/components/ResumenPorRol";
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import {
     AlertTriangle,
     ArrowRight,
@@ -258,9 +259,7 @@ function ResumenAdministrador() {
         }
     }
 
-    useEffect(() => {
-        cargarDatos();
-    }, []);
+    useCargaInicial(cargarDatos);
 
     const citasHoy = useMemo(() => {
         return citas

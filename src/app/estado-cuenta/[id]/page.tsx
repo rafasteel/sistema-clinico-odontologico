@@ -1,7 +1,8 @@
 "use client";
 
+import { useCargaInicial } from "@/hooks/useCargaInicial";
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { useParams } from "next/navigation";
 import {
     ArrowLeft,
@@ -258,11 +259,7 @@ export default function EstadoCuentaPacientePage() {
         }
     }
 
-    useEffect(() => {
-        if (!pacienteId) return;
-
-        cargarDatos();
-    }, [pacienteId]);
+    useCargaInicial(cargarDatos, pacienteId, Boolean(pacienteId));
 
     const cuentasPaciente = useMemo<CuentaNormalizada[]>(() => {
         return cuentas

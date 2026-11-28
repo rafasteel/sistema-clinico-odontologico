@@ -1,14 +1,13 @@
 "use client";
 
+import { useCargaInicial } from "@/hooks/useCargaInicial";
 import { resumirVentas, esAbonoVenta } from "@/lib/resumenFinanciero";
 
-
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import {
     AlertTriangle,
     Banknote,
     BarChart3,
-    CalendarDays,
     CreditCard,
     Download,
     FileText,
@@ -220,14 +219,6 @@ function ultimoDiaMes(mes: string) {
 
 function horaCorta(valor: string) {
     return String(valor || "").slice(0, 5);
-}
-
-function numero(valor: unknown) {
-    const convertido = Number(valor || 0);
-
-    if (Number.isNaN(convertido)) return 0;
-
-    return convertido;
 }
 
 function formatoMoneda(valor: number, simbolo = "C$") {
@@ -658,10 +649,7 @@ export default function ReportesPage() {
         }
     }
 
-    useEffect(() => {
-        cargarDatos();
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [mesSeleccionado]);
+    useCargaInicial(cargarDatos, mesSeleccionado);
 
     const ventasPeriodo = useMemo(() => {
         return ventas.filter(

@@ -1,8 +1,9 @@
 
 "use client";
 
+import { useCargaInicial } from "@/hooks/useCargaInicial";
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { useParams } from "next/navigation";
 import { AlertTriangle, ArrowLeft, FileText, Printer, RefreshCcw, Stethoscope } from "lucide-react";
 import {
@@ -120,9 +121,7 @@ export default function PresupuestoImprimiblePage() {
         }
     }
 
-    useEffect(() => {
-        cargarDatos();
-    }, [presupuestoId]);
+    useCargaInicial(cargarDatos, presupuestoId);
 
     const items = useMemo(() => presupuesto?.items || [], [presupuesto]);
     const subtotalCalculado = items.reduce((total, item) => total + numero(item.subtotal), 0);

@@ -1,13 +1,12 @@
 "use client";
 
+import { useCargaInicial } from "@/hooks/useCargaInicial";
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import {
     AlertTriangle,
-    BadgeDollarSign,
     Banknote,
     CalendarDays,
-    CheckCircle2,
     Clock3,
     Download,
     FileText,
@@ -377,9 +376,7 @@ export default function ReporteCreditosPage() {
         }
     }
 
-    useEffect(() => {
-        cargarDatos();
-    }, []);
+    useCargaInicial(cargarDatos);
 
     function recargarDatos() {
         cargarDatos();

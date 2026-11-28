@@ -1,8 +1,9 @@
 "use client";
 
+import { useCargaInicial } from "@/hooks/useCargaInicial";
+import type { Workbook, Cell } from "exceljs";
 import { resumirVentas, esAbonoVenta } from "@/lib/resumenFinanciero";
-
-import { useEffect, useMemo, useState } from "react";
+import { useState } from "react";
 import {
     AlertTriangle,
     BadgeDollarSign,
@@ -133,7 +134,7 @@ function valorCelda(valor: unknown) {
     return valor as string | number;
 }
 
-function aplicarEstiloEstado(cell: any) {
+function aplicarEstiloEstado(cell: Cell) {
     const valor = String(cell.value || "").toLowerCase();
 
     if (
@@ -183,7 +184,7 @@ function aplicarEstiloEstado(cell: any) {
 }
 
 function agregarHojaDatos(
-    workbook: any,
+    workbook: Workbook,
     dataset: DataSetExcel,
     configuracion: ConfiguracionClinica,
     alcance: string,
@@ -224,7 +225,7 @@ function agregarHojaDatos(
     );
 
     headerRow.height = 24;
-    headerRow.eachCell((cell: any) => {
+    headerRow.eachCell((cell: Cell) => {
         cell.font = {
             bold: true,
             color: { argb: "FFFFFFFF" },
@@ -260,7 +261,7 @@ function agregarHojaDatos(
                 dataset.columnas.map((columna) => valorCelda(fila[columna.key]))
             );
 
-            row.eachCell((cell: any, numeroColumna: number) => {
+            row.eachCell((cell: Cell, numeroColumna: number) => {
                 const columna = dataset.columnas[numeroColumna - 1];
 
                 cell.alignment = {
@@ -326,7 +327,7 @@ function agregarHojaDatos(
 
         filaTotales.height = 24;
 
-        filaTotales.eachCell((cell: any, numeroColumna: number) => {
+        filaTotales.eachCell((cell: Cell, numeroColumna: number) => {
             const columna = dataset.columnas[numeroColumna - 1];
 
             cell.font = { bold: true, color: { argb: "FF0F172A" } };
@@ -369,7 +370,7 @@ function agregarHojaDatos(
 }
 
 function agregarHojaResumen(
-    workbook: any,
+    workbook: Workbook,
     resumen: ResumenItem[],
     configuracion: ConfiguracionClinica,
     alcance: string,
@@ -412,7 +413,7 @@ function agregarHojaResumen(
 
     const header = worksheet.addRow(["Sección", "Indicador", "Valor", "Comentario"]);
 
-    header.eachCell((cell: any) => {
+    header.eachCell((cell: Cell) => {
         cell.font = { bold: true, color: { argb: "FFFFFFFF" } };
         cell.fill = {
             type: "pattern",
@@ -430,7 +431,7 @@ function agregarHojaResumen(
             item.comentario,
         ]);
 
-        row.eachCell((cell: any) => {
+        row.eachCell((cell: Cell) => {
             cell.alignment = { vertical: "middle", wrapText: true };
             cell.border = {
                 top: { style: "thin", color: { argb: "FFF1F5F9" } },
@@ -450,7 +451,7 @@ function agregarHojaResumen(
     worksheet.views = [{ state: "frozen", ySplit: 6 }];
 }
 
-async function guardarWorkbook(workbook: any, nombreArchivo: string) {
+async function guardarWorkbook(workbook: Workbook, nombreArchivo: string) {
     const buffer = await workbook.xlsx.writeBuffer();
 
     const blob = new Blob([buffer], {
@@ -527,9 +528,7 @@ export default function ExportacionesPage() {
         }
     }
 
-    useEffect(() => {
-        cargarDatos();
-    }, []);
+    useCargaInicial(cargarDatos);
 
     function aplicaPeriodo(fecha: string) {
         if (alcance === "Todo") return true;
@@ -616,393 +615,378 @@ export default function ExportacionesPage() {
     const utilidadEstimada =
         efectivo + tarjeta + transferencia - totalGastos - tarjeta * (comisionPOS / 100);
 
-    const datasets = useMemo<Record<string, DataSetExcel>>(
-        () => ({
-            pacientes: {
-                id: "pacientes",
-                titulo: "Pacientes",
-                hoja: "Pacientes",
-                descripcion: "Directorio de pacientes registrados en Supabase.",
-                columnas: [
-                    { encabezado: "ID", key: "id", ancho: 18 },
-                    { encabezado: "Nombre", key: "nombre", ancho: 28 },
-                    { encabezado: "Teléfono", key: "telefono", ancho: 18 },
-                    { encabezado: "Cédula", key: "cedula", ancho: 22 },
-                    { encabezado: "Fecha nacimiento", key: "fechaNacimiento", ancho: 18, tipo: "fecha" },
-                    { encabezado: "Dirección", key: "direccion", ancho: 36 },
-                    { encabezado: "Alergias", key: "alergias", ancho: 28 },
-                    { encabezado: "Enfermedades", key: "enfermedades", ancho: 28 },
-                    { encabezado: "Medicamentos", key: "medicamentos", ancho: 28 },
-                    { encabezado: "Saldo pendiente", key: "saldoPendiente", ancho: 18, tipo: "moneda", total: true },
-                    { encabezado: "Última cita", key: "ultimaCita", ancho: 18, tipo: "fecha" },
-                    { encabezado: "Estado", key: "estado", ancho: 16, tipo: "estado" },
-                    { encabezado: "Observaciones", key: "observaciones", ancho: 42 },
-                ],
-                filas: pacientes.map((paciente) => ({
-                    id: paciente.id,
-                    nombre: paciente.nombre,
-                    telefono: paciente.telefono,
-                    cedula: paciente.cedula,
-                    fechaNacimiento: paciente.fechaNacimiento,
-                    direccion: paciente.direccion,
-                    alergias: paciente.alergias,
-                    enfermedades: paciente.enfermedades,
-                    medicamentos: paciente.medicamentos,
-                    saldoPendiente: paciente.saldoPendiente || 0,
-                    ultimaCita: paciente.ultimaCita,
-                    estado: paciente.estado,
-                    observaciones: paciente.observaciones,
-                })),
-            },
+    const datasets: Record<string, DataSetExcel> = {
+        pacientes: {
+            id: "pacientes",
+            titulo: "Pacientes",
+            hoja: "Pacientes",
+            descripcion: "Directorio de pacientes registrados en Supabase.",
+            columnas: [
+                { encabezado: "ID", key: "id", ancho: 18 },
+                { encabezado: "Nombre", key: "nombre", ancho: 28 },
+                { encabezado: "Teléfono", key: "telefono", ancho: 18 },
+                { encabezado: "Cédula", key: "cedula", ancho: 22 },
+                { encabezado: "Fecha nacimiento", key: "fechaNacimiento", ancho: 18, tipo: "fecha" },
+                { encabezado: "Dirección", key: "direccion", ancho: 36 },
+                { encabezado: "Alergias", key: "alergias", ancho: 28 },
+                { encabezado: "Enfermedades", key: "enfermedades", ancho: 28 },
+                { encabezado: "Medicamentos", key: "medicamentos", ancho: 28 },
+                { encabezado: "Saldo pendiente", key: "saldoPendiente", ancho: 18, tipo: "moneda", total: true },
+                { encabezado: "Última cita", key: "ultimaCita", ancho: 18, tipo: "fecha" },
+                { encabezado: "Estado", key: "estado", ancho: 16, tipo: "estado" },
+                { encabezado: "Observaciones", key: "observaciones", ancho: 42 },
+            ],
+            filas: pacientes.map((paciente) => ({
+                id: paciente.id,
+                nombre: paciente.nombre,
+                telefono: paciente.telefono,
+                cedula: paciente.cedula,
+                fechaNacimiento: paciente.fechaNacimiento,
+                direccion: paciente.direccion,
+                alergias: paciente.alergias,
+                enfermedades: paciente.enfermedades,
+                medicamentos: paciente.medicamentos,
+                saldoPendiente: paciente.saldoPendiente || 0,
+                ultimaCita: paciente.ultimaCita,
+                estado: paciente.estado,
+                observaciones: paciente.observaciones,
+            })),
+        },
 
-            citas: {
-                id: "citas",
-                titulo: "Agenda médica",
-                hoja: "Citas",
-                descripcion:
-                    alcance === "Mes"
-                        ? "Citas del mes seleccionado desde Supabase."
-                        : "Histórico completo de citas desde Supabase.",
-                columnas: [
-                    { encabezado: "ID", key: "id", ancho: 20 },
-                    { encabezado: "Fecha", key: "fecha", ancho: 16, tipo: "fecha" },
-                    { encabezado: "Hora", key: "hora", ancho: 12 },
-                    { encabezado: "Paciente", key: "pacienteNombre", ancho: 28 },
-                    { encabezado: "Doctor", key: "doctorNombre", ancho: 28 },
-                    { encabezado: "Servicio", key: "servicioNombre", ancho: 28 },
-                    { encabezado: "Costo", key: "costo", ancho: 16, tipo: "moneda", total: true },
-                    { encabezado: "Estado", key: "estado", ancho: 18, tipo: "estado" },
-                    { encabezado: "Recurrencia", key: "recurrencia", ancho: 18 },
-                    { encabezado: "Observaciones", key: "observaciones", ancho: 42 },
-                ],
-                filas: citasExportar.map((cita) => ({
-                    id: cita.id,
-                    fecha: cita.fecha,
-                    hora: cita.hora,
-                    pacienteNombre: cita.pacienteNombre,
-                    doctorNombre: cita.doctorNombre,
-                    servicioNombre: cita.servicioNombre,
-                    costo: cita.costo || 0,
-                    estado: cita.estado,
-                    recurrencia: cita.recurrencia,
-                    observaciones: cita.observaciones,
-                })),
-            },
+        citas: {
+            id: "citas",
+            titulo: "Agenda médica",
+            hoja: "Citas",
+            descripcion:
+                alcance === "Mes"
+                    ? "Citas del mes seleccionado desde Supabase."
+                    : "Histórico completo de citas desde Supabase.",
+            columnas: [
+                { encabezado: "ID", key: "id", ancho: 20 },
+                { encabezado: "Fecha", key: "fecha", ancho: 16, tipo: "fecha" },
+                { encabezado: "Hora", key: "hora", ancho: 12 },
+                { encabezado: "Paciente", key: "pacienteNombre", ancho: 28 },
+                { encabezado: "Doctor", key: "doctorNombre", ancho: 28 },
+                { encabezado: "Servicio", key: "servicioNombre", ancho: 28 },
+                { encabezado: "Costo", key: "costo", ancho: 16, tipo: "moneda", total: true },
+                { encabezado: "Estado", key: "estado", ancho: 18, tipo: "estado" },
+                { encabezado: "Recurrencia", key: "recurrencia", ancho: 18 },
+                { encabezado: "Observaciones", key: "observaciones", ancho: 42 },
+            ],
+            filas: citasExportar.map((cita) => ({
+                id: cita.id,
+                fecha: cita.fecha,
+                hora: cita.hora,
+                pacienteNombre: cita.pacienteNombre,
+                doctorNombre: cita.doctorNombre,
+                servicioNombre: cita.servicioNombre,
+                costo: cita.costo || 0,
+                estado: cita.estado,
+                recurrencia: cita.recurrencia,
+                observaciones: cita.observaciones,
+            })),
+        },
 
-            ventas: {
-                id: "ventas",
-                titulo: "Ventas y caja",
-                hoja: "Ventas",
-                descripcion:
-                    alcance === "Mes"
-                        ? "Ventas activas del mes seleccionado desde Supabase."
-                        : "Histórico completo de ventas activas desde Supabase.",
-                columnas: [
-                    { encabezado: "ID", key: "id", ancho: 24 },
-                    { encabezado: "Fecha", key: "fecha", ancho: 16, tipo: "fecha" },
-                    { encabezado: "Hora", key: "hora", ancho: 12 },
-                    { encabezado: "Cliente", key: "clienteNombre", ancho: 28 },
-                    { encabezado: "Concepto", key: "concepto", ancho: 34 },
-                    { encabezado: "Tipo cobro", key: "tipoCobro", ancho: 20 },
-                    { encabezado: "Importe comprobante", key: "total", ancho: 20, tipo: "moneda" },
-                    { encabezado: "Venta nueva", key: "ventaNueva", ancho: 16, tipo: "moneda", total: true },
-                    { encabezado: "Abono cobrado", key: "abonoCobrado", ancho: 16, tipo: "moneda", total: true },
-                    { encabezado: "Efectivo", key: "efectivo", ancho: 16, tipo: "moneda", total: true },
-                    { encabezado: "Tarjeta", key: "tarjeta", ancho: 16, tipo: "moneda", total: true },
-                    { encabezado: "Transferencia", key: "transferencia", ancho: 18, tipo: "moneda", total: true },
-                    { encabezado: "Crédito", key: "credito", ancho: 16, tipo: "moneda", total: true },
-                    { encabezado: "Estado", key: "estado", ancho: 16, tipo: "estado" },
-                    { encabezado: "Usuario", key: "usuarioNombre", ancho: 24 },
-                    { encabezado: "Observaciones", key: "observaciones", ancho: 42 },
-                ],
-                filas: ventasExportar.map((venta) => ({
-                    id: venta.id,
-                    fecha: venta.fecha,
-                    hora: venta.hora,
-                    clienteNombre: venta.clienteNombre,
-                    concepto: venta.concepto,
-                    tipoCobro: venta.tipoCobro,
-                    total: venta.total || 0,
-                    ventaNueva: esAbonoVenta(venta) ? 0 : venta.total || 0,
-                    abonoCobrado: esAbonoVenta(venta) ? (venta.efectivo || 0) + (venta.tarjeta || 0) + (venta.transferencia || 0) : 0,
-                    efectivo: venta.efectivo || 0,
-                    tarjeta: venta.tarjeta || 0,
-                    transferencia: venta.transferencia || 0,
-                    credito: venta.credito || 0,
-                    estado: venta.estado,
-                    usuarioNombre: venta.usuarioNombre,
-                    observaciones: venta.observaciones,
-                })),
-            },
+        ventas: {
+            id: "ventas",
+            titulo: "Ventas y caja",
+            hoja: "Ventas",
+            descripcion:
+                alcance === "Mes"
+                    ? "Ventas activas del mes seleccionado desde Supabase."
+                    : "Histórico completo de ventas activas desde Supabase.",
+            columnas: [
+                { encabezado: "ID", key: "id", ancho: 24 },
+                { encabezado: "Fecha", key: "fecha", ancho: 16, tipo: "fecha" },
+                { encabezado: "Hora", key: "hora", ancho: 12 },
+                { encabezado: "Cliente", key: "clienteNombre", ancho: 28 },
+                { encabezado: "Concepto", key: "concepto", ancho: 34 },
+                { encabezado: "Tipo cobro", key: "tipoCobro", ancho: 20 },
+                { encabezado: "Importe comprobante", key: "total", ancho: 20, tipo: "moneda" },
+                { encabezado: "Venta nueva", key: "ventaNueva", ancho: 16, tipo: "moneda", total: true },
+                { encabezado: "Abono cobrado", key: "abonoCobrado", ancho: 16, tipo: "moneda", total: true },
+                { encabezado: "Efectivo", key: "efectivo", ancho: 16, tipo: "moneda", total: true },
+                { encabezado: "Tarjeta", key: "tarjeta", ancho: 16, tipo: "moneda", total: true },
+                { encabezado: "Transferencia", key: "transferencia", ancho: 18, tipo: "moneda", total: true },
+                { encabezado: "Crédito", key: "credito", ancho: 16, tipo: "moneda", total: true },
+                { encabezado: "Estado", key: "estado", ancho: 16, tipo: "estado" },
+                { encabezado: "Usuario", key: "usuarioNombre", ancho: 24 },
+                { encabezado: "Observaciones", key: "observaciones", ancho: 42 },
+            ],
+            filas: ventasExportar.map((venta) => ({
+                id: venta.id,
+                fecha: venta.fecha,
+                hora: venta.hora,
+                clienteNombre: venta.clienteNombre,
+                concepto: venta.concepto,
+                tipoCobro: venta.tipoCobro,
+                total: venta.total || 0,
+                ventaNueva: esAbonoVenta(venta) ? 0 : venta.total || 0,
+                abonoCobrado: esAbonoVenta(venta) ? (venta.efectivo || 0) + (venta.tarjeta || 0) + (venta.transferencia || 0) : 0,
+                efectivo: venta.efectivo || 0,
+                tarjeta: venta.tarjeta || 0,
+                transferencia: venta.transferencia || 0,
+                credito: venta.credito || 0,
+                estado: venta.estado,
+                usuarioNombre: venta.usuarioNombre,
+                observaciones: venta.observaciones,
+            })),
+        },
 
-            gastos: {
-                id: "gastos",
-                titulo: "Control de gastos",
-                hoja: "Gastos",
-                descripcion:
-                    alcance === "Mes"
-                        ? "Gastos activos del mes seleccionado desde Supabase."
-                        : "Histórico completo de gastos activos desde Supabase.",
-                columnas: [
-                    { encabezado: "ID", key: "id", ancho: 24 },
-                    { encabezado: "Fecha", key: "fecha", ancho: 16, tipo: "fecha" },
-                    { encabezado: "Hora", key: "hora", ancho: 12 },
-                    { encabezado: "Categoría", key: "categoria", ancho: 28 },
-                    { encabezado: "Descripción", key: "descripcion", ancho: 38 },
-                    { encabezado: "Monto", key: "monto", ancho: 16, tipo: "moneda", total: true },
-                    { encabezado: "Método pago", key: "metodoPago", ancho: 18 },
-                    { encabezado: "Proveedor", key: "proveedor", ancho: 26 },
-                    { encabezado: "Usuario", key: "usuarioNombre", ancho: 24 },
-                    { encabezado: "Estado", key: "estado", ancho: 16, tipo: "estado" },
-                    { encabezado: "Observaciones", key: "observaciones", ancho: 42 },
-                ],
-                filas: gastosExportar.map((gasto) => ({
-                    id: gasto.id,
-                    fecha: gasto.fecha,
-                    hora: gasto.hora,
-                    categoria: gasto.categoria,
-                    descripcion: gasto.descripcion,
-                    monto: gasto.monto || 0,
-                    metodoPago: gasto.metodoPago,
-                    proveedor: gasto.proveedor,
-                    usuarioNombre: gasto.usuarioNombre,
-                    estado: gasto.estado,
-                    observaciones: gasto.observaciones,
-                })),
-            },
+        gastos: {
+            id: "gastos",
+            titulo: "Control de gastos",
+            hoja: "Gastos",
+            descripcion:
+                alcance === "Mes"
+                    ? "Gastos activos del mes seleccionado desde Supabase."
+                    : "Histórico completo de gastos activos desde Supabase.",
+            columnas: [
+                { encabezado: "ID", key: "id", ancho: 24 },
+                { encabezado: "Fecha", key: "fecha", ancho: 16, tipo: "fecha" },
+                { encabezado: "Hora", key: "hora", ancho: 12 },
+                { encabezado: "Categoría", key: "categoria", ancho: 28 },
+                { encabezado: "Descripción", key: "descripcion", ancho: 38 },
+                { encabezado: "Monto", key: "monto", ancho: 16, tipo: "moneda", total: true },
+                { encabezado: "Método pago", key: "metodoPago", ancho: 18 },
+                { encabezado: "Proveedor", key: "proveedor", ancho: 26 },
+                { encabezado: "Usuario", key: "usuarioNombre", ancho: 24 },
+                { encabezado: "Estado", key: "estado", ancho: 16, tipo: "estado" },
+                { encabezado: "Observaciones", key: "observaciones", ancho: 42 },
+            ],
+            filas: gastosExportar.map((gasto) => ({
+                id: gasto.id,
+                fecha: gasto.fecha,
+                hora: gasto.hora,
+                categoria: gasto.categoria,
+                descripcion: gasto.descripcion,
+                monto: gasto.monto || 0,
+                metodoPago: gasto.metodoPago,
+                proveedor: gasto.proveedor,
+                usuarioNombre: gasto.usuarioNombre,
+                estado: gasto.estado,
+                observaciones: gasto.observaciones,
+            })),
+        },
 
-            inventario: {
-                id: "inventario",
-                titulo: "Inventario",
-                hoja: "Inventario",
-                descripcion: "Productos registrados, stock, costo y valor de venta estimado.",
-                columnas: [
-                    { encabezado: "ID", key: "id", ancho: 22 },
-                    { encabezado: "Código", key: "codigo", ancho: 18 },
-                    { encabezado: "Producto", key: "nombre", ancho: 30 },
-                    { encabezado: "Categoría", key: "categoria", ancho: 22 },
-                    { encabezado: "Unidad", key: "unidad", ancho: 14 },
-                    { encabezado: "Stock", key: "stock", ancho: 12, tipo: "numero", total: true },
-                    { encabezado: "Stock mínimo", key: "stockMinimo", ancho: 14, tipo: "numero" },
-                    { encabezado: "Costo compra", key: "costoCompra", ancho: 16, tipo: "moneda" },
-                    { encabezado: "Precio venta", key: "precioVenta", ancho: 16, tipo: "moneda" },
-                    { encabezado: "Valor costo", key: "valorCosto", ancho: 16, tipo: "moneda", total: true },
-                    { encabezado: "Valor venta", key: "valorVenta", ancho: 16, tipo: "moneda", total: true },
-                    { encabezado: "Proveedor", key: "proveedor", ancho: 28 },
-                    { encabezado: "Vencimiento", key: "vencimiento", ancho: 16, tipo: "fecha" },
-                    { encabezado: "Estado", key: "estado", ancho: 16, tipo: "estado" },
-                ],
-                filas: productos.map((producto) => ({
-                    id: producto.id,
-                    codigo: producto.codigo,
-                    nombre: producto.nombre,
-                    categoria: producto.categoria,
-                    unidad: producto.unidad,
-                    stock: producto.stock || 0,
-                    stockMinimo: producto.stockMinimo || 0,
-                    costoCompra: producto.costoCompra || 0,
-                    precioVenta: producto.precioVenta || 0,
-                    valorCosto: (producto.stock || 0) * (producto.costoCompra || 0),
-                    valorVenta: (producto.stock || 0) * (producto.precioVenta || 0),
-                    proveedor: producto.proveedor,
-                    vencimiento: producto.vencimiento,
-                    estado: producto.estado,
-                })),
-            },
+        inventario: {
+            id: "inventario",
+            titulo: "Inventario",
+            hoja: "Inventario",
+            descripcion: "Productos registrados, stock, costo y valor de venta estimado.",
+            columnas: [
+                { encabezado: "ID", key: "id", ancho: 22 },
+                { encabezado: "Código", key: "codigo", ancho: 18 },
+                { encabezado: "Producto", key: "nombre", ancho: 30 },
+                { encabezado: "Categoría", key: "categoria", ancho: 22 },
+                { encabezado: "Unidad", key: "unidad", ancho: 14 },
+                { encabezado: "Stock", key: "stock", ancho: 12, tipo: "numero", total: true },
+                { encabezado: "Stock mínimo", key: "stockMinimo", ancho: 14, tipo: "numero" },
+                { encabezado: "Costo compra", key: "costoCompra", ancho: 16, tipo: "moneda" },
+                { encabezado: "Precio venta", key: "precioVenta", ancho: 16, tipo: "moneda" },
+                { encabezado: "Valor costo", key: "valorCosto", ancho: 16, tipo: "moneda", total: true },
+                { encabezado: "Valor venta", key: "valorVenta", ancho: 16, tipo: "moneda", total: true },
+                { encabezado: "Proveedor", key: "proveedor", ancho: 28 },
+                { encabezado: "Vencimiento", key: "vencimiento", ancho: 16, tipo: "fecha" },
+                { encabezado: "Estado", key: "estado", ancho: 16, tipo: "estado" },
+            ],
+            filas: productos.map((producto) => ({
+                id: producto.id,
+                codigo: producto.codigo,
+                nombre: producto.nombre,
+                categoria: producto.categoria,
+                unidad: producto.unidad,
+                stock: producto.stock || 0,
+                stockMinimo: producto.stockMinimo || 0,
+                costoCompra: producto.costoCompra || 0,
+                precioVenta: producto.precioVenta || 0,
+                valorCosto: (producto.stock || 0) * (producto.costoCompra || 0),
+                valorVenta: (producto.stock || 0) * (producto.precioVenta || 0),
+                proveedor: producto.proveedor,
+                vencimiento: producto.vencimiento,
+                estado: producto.estado,
+            })),
+        },
 
-            proveedores: {
-                id: "proveedores",
-                titulo: "Proveedores",
-                hoja: "Proveedores",
-                descripcion: "Directorio de proveedores registrados en Supabase.",
-                columnas: [
-                    { encabezado: "ID", key: "id", ancho: 22 },
-                    { encabezado: "Nombre", key: "nombre", ancho: 30 },
-                    { encabezado: "RUC", key: "ruc", ancho: 20 },
-                    { encabezado: "Categoría", key: "categoria", ancho: 28 },
-                    { encabezado: "Teléfono", key: "telefono", ancho: 18 },
-                    { encabezado: "WhatsApp", key: "whatsapp", ancho: 18 },
-                    { encabezado: "Correo", key: "correo", ancho: 30 },
-                    { encabezado: "Contacto", key: "contacto", ancho: 24 },
-                    { encabezado: "Dirección", key: "direccion", ancho: 38 },
-                    { encabezado: "Estado", key: "estado", ancho: 16, tipo: "estado" },
-                    { encabezado: "Observaciones", key: "observaciones", ancho: 42 },
-                ],
-                filas: proveedores.map((proveedor) => ({
-                    id: proveedor.id,
-                    nombre: proveedor.nombre,
-                    ruc: proveedor.ruc,
-                    categoria: proveedor.categoria,
-                    telefono: proveedor.telefono,
-                    whatsapp: proveedor.whatsapp,
-                    correo: proveedor.correo,
-                    contacto: proveedor.contacto,
-                    direccion: proveedor.direccion,
-                    estado: proveedor.estado,
-                    observaciones: proveedor.observaciones,
-                })),
-            },
+        proveedores: {
+            id: "proveedores",
+            titulo: "Proveedores",
+            hoja: "Proveedores",
+            descripcion: "Directorio de proveedores registrados en Supabase.",
+            columnas: [
+                { encabezado: "ID", key: "id", ancho: 22 },
+                { encabezado: "Nombre", key: "nombre", ancho: 30 },
+                { encabezado: "RUC", key: "ruc", ancho: 20 },
+                { encabezado: "Categoría", key: "categoria", ancho: 28 },
+                { encabezado: "Teléfono", key: "telefono", ancho: 18 },
+                { encabezado: "WhatsApp", key: "whatsapp", ancho: 18 },
+                { encabezado: "Correo", key: "correo", ancho: 30 },
+                { encabezado: "Contacto", key: "contacto", ancho: 24 },
+                { encabezado: "Dirección", key: "direccion", ancho: 38 },
+                { encabezado: "Estado", key: "estado", ancho: 16, tipo: "estado" },
+                { encabezado: "Observaciones", key: "observaciones", ancho: 42 },
+            ],
+            filas: proveedores.map((proveedor) => ({
+                id: proveedor.id,
+                nombre: proveedor.nombre,
+                ruc: proveedor.ruc,
+                categoria: proveedor.categoria,
+                telefono: proveedor.telefono,
+                whatsapp: proveedor.whatsapp,
+                correo: proveedor.correo,
+                contacto: proveedor.contacto,
+                direccion: proveedor.direccion,
+                estado: proveedor.estado,
+                observaciones: proveedor.observaciones,
+            })),
+        },
 
-            compras: {
-                id: "compras",
-                titulo: "Compras a proveedores",
-                hoja: "Compras",
-                descripcion:
-                    alcance === "Mes"
-                        ? "Compras activas del mes seleccionado desde Supabase."
-                        : "Histórico completo de compras activas desde Supabase.",
-                columnas: [
-                    { encabezado: "ID", key: "id", ancho: 24 },
-                    { encabezado: "Fecha", key: "fecha", ancho: 16, tipo: "fecha" },
-                    { encabezado: "Hora", key: "hora", ancho: 12 },
-                    { encabezado: "Proveedor", key: "proveedorNombre", ancho: 30 },
-                    { encabezado: "Producto", key: "productoNombre", ancho: 30 },
-                    { encabezado: "Cantidad", key: "cantidad", ancho: 14, tipo: "numero", total: true },
-                    { encabezado: "Costo unitario", key: "costoUnitario", ancho: 16, tipo: "moneda" },
-                    { encabezado: "Total", key: "total", ancho: 16, tipo: "moneda", total: true },
-                    { encabezado: "Pago ahora", key: "pagoAhora", ancho: 16, tipo: "moneda", total: true },
-                    { encabezado: "Crédito", key: "credito", ancho: 16, tipo: "moneda", total: true },
-                    { encabezado: "Método pago", key: "metodoPago", ancho: 18 },
-                    { encabezado: "Vencimiento", key: "fechaVencimiento", ancho: 16, tipo: "fecha" },
-                    { encabezado: "Estado", key: "estado", ancho: 16, tipo: "estado" },
-                    { encabezado: "Usuario", key: "usuarioNombre", ancho: 24 },
-                    { encabezado: "Observaciones", key: "observaciones", ancho: 42 },
-                ],
-                filas: comprasExportar.map((compra) => ({
-                    id: compra.id,
-                    fecha: compra.fecha,
-                    hora: compra.hora,
-                    proveedorNombre: compra.proveedorNombre,
-                    productoNombre: compra.productoNombre,
-                    cantidad: compra.cantidad || 0,
-                    costoUnitario: compra.costoUnitario || 0,
-                    total: compra.total || 0,
-                    pagoAhora: compra.pagoAhora || 0,
-                    credito: compra.credito || 0,
-                    metodoPago: compra.metodoPago,
-                    fechaVencimiento: compra.fechaVencimiento,
-                    estado: compra.estado,
-                    usuarioNombre: compra.usuarioNombre,
-                    observaciones: compra.observaciones,
-                })),
-            },
+        compras: {
+            id: "compras",
+            titulo: "Compras a proveedores",
+            hoja: "Compras",
+            descripcion:
+                alcance === "Mes"
+                    ? "Compras activas del mes seleccionado desde Supabase."
+                    : "Histórico completo de compras activas desde Supabase.",
+            columnas: [
+                { encabezado: "ID", key: "id", ancho: 24 },
+                { encabezado: "Fecha", key: "fecha", ancho: 16, tipo: "fecha" },
+                { encabezado: "Hora", key: "hora", ancho: 12 },
+                { encabezado: "Proveedor", key: "proveedorNombre", ancho: 30 },
+                { encabezado: "Producto", key: "productoNombre", ancho: 30 },
+                { encabezado: "Cantidad", key: "cantidad", ancho: 14, tipo: "numero", total: true },
+                { encabezado: "Costo unitario", key: "costoUnitario", ancho: 16, tipo: "moneda" },
+                { encabezado: "Total", key: "total", ancho: 16, tipo: "moneda", total: true },
+                { encabezado: "Pago ahora", key: "pagoAhora", ancho: 16, tipo: "moneda", total: true },
+                { encabezado: "Crédito", key: "credito", ancho: 16, tipo: "moneda", total: true },
+                { encabezado: "Método pago", key: "metodoPago", ancho: 18 },
+                { encabezado: "Vencimiento", key: "fechaVencimiento", ancho: 16, tipo: "fecha" },
+                { encabezado: "Estado", key: "estado", ancho: 16, tipo: "estado" },
+                { encabezado: "Usuario", key: "usuarioNombre", ancho: 24 },
+                { encabezado: "Observaciones", key: "observaciones", ancho: 42 },
+            ],
+            filas: comprasExportar.map((compra) => ({
+                id: compra.id,
+                fecha: compra.fecha,
+                hora: compra.hora,
+                proveedorNombre: compra.proveedorNombre,
+                productoNombre: compra.productoNombre,
+                cantidad: compra.cantidad || 0,
+                costoUnitario: compra.costoUnitario || 0,
+                total: compra.total || 0,
+                pagoAhora: compra.pagoAhora || 0,
+                credito: compra.credito || 0,
+                metodoPago: compra.metodoPago,
+                fechaVencimiento: compra.fechaVencimiento,
+                estado: compra.estado,
+                usuarioNombre: compra.usuarioNombre,
+                observaciones: compra.observaciones,
+            })),
+        },
 
-            cuentasCobrar: {
-                id: "cuentasCobrar",
-                titulo: "Cuentas por cobrar",
-                hoja: "Cuentas Cobrar",
-                descripcion: "Créditos y saldos pendientes de pacientes/clientes.",
-                columnas: [
-                    { encabezado: "ID", key: "id", ancho: 24 },
-                    { encabezado: "Fecha", key: "fecha", ancho: 16, tipo: "fecha" },
-                    { encabezado: "Paciente", key: "pacienteNombre", ancho: 30 },
-                    { encabezado: "Concepto", key: "concepto", ancho: 34 },
-                    { encabezado: "Total crédito", key: "total", ancho: 16, tipo: "moneda", total: true },
-                    { encabezado: "Saldo pendiente", key: "saldo", ancho: 18, tipo: "moneda", total: true },
-                    { encabezado: "Vencimiento", key: "fechaVencimiento", ancho: 16, tipo: "fecha" },
-                    { encabezado: "Estado", key: "estado", ancho: 16, tipo: "estado" },
-                    { encabezado: "Venta relacionada", key: "ventaId", ancho: 24 },
-                ],
-                filas: cuentasCobrar.map((cuenta) => ({
-                    id: cuenta.id,
-                    fecha: cuenta.fecha,
-                    pacienteNombre: cuenta.pacienteNombre,
-                    concepto: cuenta.concepto,
-                    total: cuenta.total || 0,
-                    saldo: cuenta.saldo || 0,
-                    fechaVencimiento: cuenta.fechaVencimiento,
-                    estado: cuenta.estado,
-                    ventaId: cuenta.ventaId,
-                })),
-            },
+        cuentasCobrar: {
+            id: "cuentasCobrar",
+            titulo: "Cuentas por cobrar",
+            hoja: "Cuentas Cobrar",
+            descripcion: "Créditos y saldos pendientes de pacientes/clientes.",
+            columnas: [
+                { encabezado: "ID", key: "id", ancho: 24 },
+                { encabezado: "Fecha", key: "fecha", ancho: 16, tipo: "fecha" },
+                { encabezado: "Paciente", key: "pacienteNombre", ancho: 30 },
+                { encabezado: "Concepto", key: "concepto", ancho: 34 },
+                { encabezado: "Total crédito", key: "total", ancho: 16, tipo: "moneda", total: true },
+                { encabezado: "Saldo pendiente", key: "saldo", ancho: 18, tipo: "moneda", total: true },
+                { encabezado: "Vencimiento", key: "fechaVencimiento", ancho: 16, tipo: "fecha" },
+                { encabezado: "Estado", key: "estado", ancho: 16, tipo: "estado" },
+                { encabezado: "Venta relacionada", key: "ventaId", ancho: 24 },
+            ],
+            filas: cuentasCobrar.map((cuenta) => ({
+                id: cuenta.id,
+                fecha: cuenta.fecha,
+                pacienteNombre: cuenta.pacienteNombre,
+                concepto: cuenta.concepto,
+                total: cuenta.total || 0,
+                saldo: cuenta.saldo || 0,
+                fechaVencimiento: cuenta.fechaVencimiento,
+                estado: cuenta.estado,
+                ventaId: cuenta.ventaId,
+            })),
+        },
 
-            cuentasPagar: {
-                id: "cuentasPagar",
-                titulo: "Cuentas por pagar",
-                hoja: "Cuentas Pagar",
-                descripcion: "Créditos y saldos pendientes con proveedores.",
-                columnas: [
-                    { encabezado: "ID", key: "id", ancho: 24 },
-                    { encabezado: "Fecha", key: "fecha", ancho: 16, tipo: "fecha" },
-                    { encabezado: "Proveedor", key: "proveedorNombre", ancho: 30 },
-                    { encabezado: "Concepto", key: "concepto", ancho: 34 },
-                    { encabezado: "Total crédito", key: "total", ancho: 16, tipo: "moneda", total: true },
-                    { encabezado: "Saldo pendiente", key: "saldo", ancho: 18, tipo: "moneda", total: true },
-                    { encabezado: "Vencimiento", key: "fechaVencimiento", ancho: 16, tipo: "fecha" },
-                    { encabezado: "Estado", key: "estado", ancho: 16, tipo: "estado" },
-                    { encabezado: "Compra relacionada", key: "compraId", ancho: 24 },
-                ],
-                filas: cuentasPagar.map((cuenta) => ({
-                    id: cuenta.id,
-                    fecha: cuenta.fecha,
-                    proveedorNombre: cuenta.proveedorNombre,
-                    concepto: cuenta.concepto,
-                    total: cuenta.total || 0,
-                    saldo: cuenta.saldo || 0,
-                    fechaVencimiento: cuenta.fechaVencimiento,
-                    estado: cuenta.estado,
-                    compraId: cuenta.compraId,
-                })),
-            },
+        cuentasPagar: {
+            id: "cuentasPagar",
+            titulo: "Cuentas por pagar",
+            hoja: "Cuentas Pagar",
+            descripcion: "Créditos y saldos pendientes con proveedores.",
+            columnas: [
+                { encabezado: "ID", key: "id", ancho: 24 },
+                { encabezado: "Fecha", key: "fecha", ancho: 16, tipo: "fecha" },
+                { encabezado: "Proveedor", key: "proveedorNombre", ancho: 30 },
+                { encabezado: "Concepto", key: "concepto", ancho: 34 },
+                { encabezado: "Total crédito", key: "total", ancho: 16, tipo: "moneda", total: true },
+                { encabezado: "Saldo pendiente", key: "saldo", ancho: 18, tipo: "moneda", total: true },
+                { encabezado: "Vencimiento", key: "fechaVencimiento", ancho: 16, tipo: "fecha" },
+                { encabezado: "Estado", key: "estado", ancho: 16, tipo: "estado" },
+                { encabezado: "Compra relacionada", key: "compraId", ancho: 24 },
+            ],
+            filas: cuentasPagar.map((cuenta) => ({
+                id: cuenta.id,
+                fecha: cuenta.fecha,
+                proveedorNombre: cuenta.proveedorNombre,
+                concepto: cuenta.concepto,
+                total: cuenta.total || 0,
+                saldo: cuenta.saldo || 0,
+                fechaVencimiento: cuenta.fechaVencimiento,
+                estado: cuenta.estado,
+                compraId: cuenta.compraId,
+            })),
+        },
 
-            cierres: {
-                id: "cierres",
-                titulo: "Cierres de caja",
-                hoja: "Cierres Caja",
-                descripcion:
-                    alcance === "Mes"
-                        ? "Cierres de caja del mes seleccionado desde Supabase."
-                        : "Histórico completo de cierres de caja desde Supabase.",
-                columnas: [
-                    { encabezado: "ID", key: "id", ancho: 24 },
-                    { encabezado: "Fecha", key: "fecha", ancho: 16, tipo: "fecha" },
-                    { encabezado: "Hora", key: "hora", ancho: 12 },
-                    { encabezado: "Usuario", key: "usuarioNombre", ancho: 24 },
-                    { encabezado: "Ventas cantidad", key: "ventasCantidad", ancho: 16, tipo: "numero", total: true },
-                    { encabezado: "Ventas brutas", key: "ventasBrutas", ancho: 16, tipo: "moneda", total: true },
-                    { encabezado: "Efectivo sistema", key: "efectivoSistema", ancho: 18, tipo: "moneda", total: true },
-                    { encabezado: "Efectivo contado", key: "efectivoContado", ancho: 18, tipo: "moneda", total: true },
-                    { encabezado: "Diferencia efectivo", key: "diferenciaEfectivo", ancho: 18, tipo: "moneda", total: true },
-                    { encabezado: "Tarjeta sistema", key: "tarjetaSistema", ancho: 18, tipo: "moneda", total: true },
-                    { encabezado: "Transferencia sistema", key: "transferenciaSistema", ancho: 22, tipo: "moneda", total: true },
-                    { encabezado: "Gastos total", key: "gastosTotal", ancho: 18, tipo: "moneda", total: true },
-                    { encabezado: "Comisión POS", key: "comisionPOS", ancho: 16, tipo: "moneda", total: true },
-                    { encabezado: "Estado", key: "estado", ancho: 18, tipo: "estado" },
-                    { encabezado: "Observaciones", key: "observaciones", ancho: 42 },
-                ],
-                filas: cierresExportar.map((cierre) => ({
-                    id: cierre.id,
-                    fecha: cierre.fecha,
-                    hora: cierre.hora,
-                    usuarioNombre: cierre.usuarioNombre,
-                    ventasCantidad: cierre.ventasCantidad || 0,
-                    ventasBrutas: cierre.ventasBrutas || 0,
-                    efectivoSistema: cierre.efectivoSistema || 0,
-                    efectivoContado: cierre.efectivoContado || 0,
-                    diferenciaEfectivo: cierre.diferenciaEfectivo || 0,
-                    tarjetaSistema: cierre.tarjetaSistema || 0,
-                    transferenciaSistema: cierre.transferenciaSistema || 0,
-                    gastosTotal: cierre.gastosTotal || 0,
-                    comisionPOS: cierre.comisionPOS || 0,
-                    estado: cierre.estado,
-                    observaciones: cierre.observaciones,
-                })),
-            },
-        }),
-        [
-            alcance,
-            pacientes,
-            ventasExportar,
-            gastosExportar,
-            productos,
-            proveedores,
-            citasExportar,
-            comprasExportar,
-            cuentasCobrar,
-            cuentasPagar,
-            cierresExportar,
-        ]
-    );
+        cierres: {
+            id: "cierres",
+            titulo: "Cierres de caja",
+            hoja: "Cierres Caja",
+            descripcion:
+                alcance === "Mes"
+                    ? "Cierres de caja del mes seleccionado desde Supabase."
+                    : "Histórico completo de cierres de caja desde Supabase.",
+            columnas: [
+                { encabezado: "ID", key: "id", ancho: 24 },
+                { encabezado: "Fecha", key: "fecha", ancho: 16, tipo: "fecha" },
+                { encabezado: "Hora", key: "hora", ancho: 12 },
+                { encabezado: "Usuario", key: "usuarioNombre", ancho: 24 },
+                { encabezado: "Ventas cantidad", key: "ventasCantidad", ancho: 16, tipo: "numero", total: true },
+                { encabezado: "Ventas brutas", key: "ventasBrutas", ancho: 16, tipo: "moneda", total: true },
+                { encabezado: "Efectivo sistema", key: "efectivoSistema", ancho: 18, tipo: "moneda", total: true },
+                { encabezado: "Efectivo contado", key: "efectivoContado", ancho: 18, tipo: "moneda", total: true },
+                { encabezado: "Diferencia efectivo", key: "diferenciaEfectivo", ancho: 18, tipo: "moneda", total: true },
+                { encabezado: "Tarjeta sistema", key: "tarjetaSistema", ancho: 18, tipo: "moneda", total: true },
+                { encabezado: "Transferencia sistema", key: "transferenciaSistema", ancho: 22, tipo: "moneda", total: true },
+                { encabezado: "Gastos total", key: "gastosTotal", ancho: 18, tipo: "moneda", total: true },
+                { encabezado: "Comisión POS", key: "comisionPOS", ancho: 16, tipo: "moneda", total: true },
+                { encabezado: "Estado", key: "estado", ancho: 18, tipo: "estado" },
+                { encabezado: "Observaciones", key: "observaciones", ancho: 42 },
+            ],
+            filas: cierresExportar.map((cierre) => ({
+                id: cierre.id,
+                fecha: cierre.fecha,
+                hora: cierre.hora,
+                usuarioNombre: cierre.usuarioNombre,
+                ventasCantidad: cierre.ventasCantidad || 0,
+                ventasBrutas: cierre.ventasBrutas || 0,
+                efectivoSistema: cierre.efectivoSistema || 0,
+                efectivoContado: cierre.efectivoContado || 0,
+                diferenciaEfectivo: cierre.diferenciaEfectivo || 0,
+                tarjetaSistema: cierre.tarjetaSistema || 0,
+                transferenciaSistema: cierre.transferenciaSistema || 0,
+                gastosTotal: cierre.gastosTotal || 0,
+                comisionPOS: cierre.comisionPOS || 0,
+                estado: cierre.estado,
+                observaciones: cierre.observaciones,
+            })),
+        },
+    };
 
     const resumenGeneral: ResumenItem[] = [
         {

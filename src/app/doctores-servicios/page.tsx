@@ -1,6 +1,7 @@
 "use client";
 
-import { FormEvent, useEffect, useMemo, useState } from "react";
+import { useCargaInicial } from "@/hooks/useCargaInicial";
+import { FormEvent, useMemo, useState } from "react";
 import {
     Activity,
     BadgeDollarSign,
@@ -15,7 +16,6 @@ import {
     Search,
     ShieldAlert,
     Sparkles,
-    Stethoscope,
     Trash2,
     UserRound,
     Users,
@@ -233,9 +233,7 @@ export default function DoctoresServiciosPage() {
         }
     }
 
-    useEffect(() => {
-        cargarDatos();
-    }, []);
+    useCargaInicial(cargarDatos);
 
     const puedeEditar = usuario?.rol === "ADMIN";
 

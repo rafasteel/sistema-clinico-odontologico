@@ -7,6 +7,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
+    "validar": "node scripts/validar.mjs",
     "test:seguridad": "node --test tests/seguridad-api.test.mjs",
     "test:respaldo": "node --test tests/respaldo.test.mjs",
     "respaldo:ensayar": "node scripts/ensayar-restauracion.mjs",

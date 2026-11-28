@@ -1,13 +1,13 @@
 "use client";
 
-import { FormEvent, useEffect, useMemo, useState } from "react";
+import { useCargaInicial } from "@/hooks/useCargaInicial";
+import { FormEvent, useMemo, useState } from "react";
 import {
     AlertTriangle,
     Archive,
     BadgeDollarSign,
     Boxes,
     CalendarClock,
-    CheckCircle2,
     Edit3,
     Filter,
     Package,
@@ -287,9 +287,7 @@ export default function InventarioPage() {
         }
     }
 
-    useEffect(() => {
-        cargarDatos();
-    }, []);
+    useCargaInicial(cargarDatos);
 
     function actualizarProducto<K extends keyof FormularioProducto>(
         campo: K,

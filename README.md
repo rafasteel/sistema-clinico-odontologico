@@ -59,3 +59,11 @@ La [fase 5 de respaldo y rendimiento](docs/auditoria-fase-5.md) añade copias pa
 npm run test:respaldo
 npm run respaldo:ensayar -- "C:\copias\respaldo.json"
 ```
+
+La [fase 6 de validación integral](docs/auditoria-fase-6.md) cierra el lint pendiente y comprueba recorridos financieros, fallos de guardado, concurrencia y pantallas por rol en escritorio y móvil.
+
+```bash
+npm run validar
+```
+
+Este comando exige lint sin advertencias, verifica TypeScript, ejecuta todas las pruebas locales y compila para producción. La revisión servida por Vercel puede consultarse en `/api/version` y compararse con el commit publicado; si el entorno no la informa, devuelve `revision: null`.

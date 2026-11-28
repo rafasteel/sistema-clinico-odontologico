@@ -1,7 +1,8 @@
 "use client";
 
+import { useCargaInicial } from "@/hooks/useCargaInicial";
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { useParams } from "next/navigation";
 import {
     AlertTriangle,
@@ -599,9 +600,7 @@ export default function ExpedientePacientePage() {
         }
     }
 
-    useEffect(() => {
-        cargarDatos();
-    }, [pacienteId]);
+    useCargaInicial(cargarDatos, pacienteId);
 
     const notasPaciente = useMemo(() => {
         return notas.sort((a, b) =>

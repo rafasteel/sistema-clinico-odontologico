@@ -1,9 +1,9 @@
 "use client";
 
+import { useCargaInicial } from "@/hooks/useCargaInicial";
 import { resumirVentas, esAbonoVenta } from "@/lib/resumenFinanciero";
-
 import Link from "next/link";
-import { FormEvent, useEffect, useMemo, useState } from "react";
+import { FormEvent, useMemo, useState } from "react";
 import {
     BadgeDollarSign,
     Banknote,
@@ -207,14 +207,6 @@ function fechaHoyLocal() {
     const day = String(fecha.getDate()).padStart(2, "0");
 
     return `${year}-${month}-${day}`;
-}
-
-function horaActualLocal() {
-    const fecha = new Date();
-    const hours = String(fecha.getHours()).padStart(2, "0");
-    const minutes = String(fecha.getMinutes()).padStart(2, "0");
-
-    return `${hours}:${minutes}`;
 }
 
 function numero(valor: string | number | null | undefined) {
@@ -427,9 +419,7 @@ export default function CajaPage() {
         }
     }
 
-    useEffect(() => {
-        cargarDatos();
-    }, []);
+    useCargaInicial(cargarDatos);
 
     function actualizarCampo<K extends keyof FormularioCaja>(
         campo: K,

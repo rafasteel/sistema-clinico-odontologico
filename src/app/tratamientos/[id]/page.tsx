@@ -1,7 +1,8 @@
 "use client";
 
+import { useCargaInicial } from "@/hooks/useCargaInicial";
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useParams } from "next/navigation";
 import {
     ArrowLeft,
@@ -270,9 +271,7 @@ export default function TratamientoImprimiblePage() {
         }
     }
 
-    useEffect(() => {
-        cargarDatos();
-    }, [tratamientoId]);
+    useCargaInicial(cargarDatos, tratamientoId);
 
     function imprimir() {
         window.print();

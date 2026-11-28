@@ -3,6 +3,9 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { PGlite } from "@electric-sql/pglite";
+import { cargarTypescript } from "../scripts/cargar-typescript.mjs";
+
+const { resumirVentas, calcularSaldosAbono } = cargarTypescript("src/lib/resumenFinanciero.ts");
 
 let db;
 let f;
@@ -558,4 +561,59 @@ test("Revertir un abono de una deuda vencida restituye el estado Vencida",async(
     await rpc("abono.anular",{id:a.abono.id});
     const c=(await adminQuery("select estado,saldo from public.cuentas_cobrar where id=$1",[v.cuenta.id])).rows[0];
     assert.equal(c.estado,"Vencida");assert.equal(Number(c.saldo),100);
+});
+
+test("Fase 6: presupuesto, crédito, cobro, reversión, estado de cuenta y cierre concilian", async () => {
+    const p = await rpc("presupuesto.crear", presupuesto());
+    await rpc("presupuesto.estado", { id:p.id, estado:"Aprobado" });
+    const conversion = await rpc("presupuesto.convertir", { id:p.id });
+    const cuentaId = conversion.cuenta_cobrar_id;
+    const primero = await rpc("abono.cobrar", { cuenta_id:cuentaId, efectivo:15 });
+    const segundo = await rpc("abono.cobrar", { cuenta_id:cuentaId, transferencia:20 });
+    assert.equal(segundo.cuenta.estado, "Pagada");
+    await rpc("abono.anular", { id:primero.abono.id });
+    const corregido = await rpc("abono.cobrar", { cuenta_id:cuentaId, efectivo:15 });
+    assert.equal(corregido.cuenta.saldo, 0);
+    assert.equal(corregido.cuenta.abonado, 35);
+    assert.equal(corregido.cuenta.estado, "Pagada");
+    const abonos = (await db.query("select id,monto::float,estado,fecha::text,hora::text,creado_en::text as \"creadoEn\" from abonos_cuentas_cobrar where cuenta_id=$1",[cuentaId])).rows;
+    const saldo = calcularSaldosAbono(corregido.cuenta, abonos.find(a=>a.id===corregido.abono.id), abonos);
+    assert.equal(saldo.saldoAntes,15); assert.equal(saldo.saldoDespues,0); assert.equal(saldo.abonadoTotal,35);
+    const ventas = (await db.query("select tipo_cobro,estado,total::float,efectivo::float,tarjeta::float,transferencia::float,credito::float from ventas")).rows;
+    const pantalla = resumirVentas(ventas), servidor = await resumenCaja();
+    assert.equal(pantalla.ventasBrutas,35); assert.equal(pantalla.totalCobrado,35);
+    assert.equal(pantalla.ventasCantidad,1); assert.equal(pantalla.abonosCobrados,35);
+    assert.equal(pantalla.ventasBrutas,servidor.ventas_brutas);
+    assert.equal(pantalla.totalCobrado,servidor.total_cobrado);
+    const cierre = await cerrar({ efectivo_contado:15, transferencia_reportada:20, resumen_esperado:servidor.huella });
+    assert.equal(cierre.estado,"Cuadrado"); assert.equal(cierre.ventas_brutas,35);
+    assert.equal(cierre.total_cobrado,35); assert.equal(cierre.abonos_cobrados,35);
+    await assert.rejects(rpc("abono.anular",{ id:corregido.abono.id }),{code:"PT409"});
+    await rpc("cierre.reabrir",{ id:cierre.id, motivo:"Corrección de prueba integral" });
+    await rpc("abono.anular",{ id:corregido.abono.id });
+    const final = await cerrar({ transferencia_reportada:20 });
+    assert.equal(final.estado,"Cuadrado"); assert.equal(final.ventas_brutas,35); assert.equal(final.total_cobrado,20);
+    assert.equal((await db.query("select saldo::float from cuentas_cobrar where id=$1",[cuentaId])).rows[0].saldo,15);
+    assert.equal((await db.query("select estado from presupuestos where id=$1",[p.id])).rows[0].estado,"Convertido a venta");
+    assert.equal(await count("public.cierres_caja"),2);
+});
+
+test("Fase 6: falla de auditoría revierte cierre y solicitud; el mismo intento puede recuperarse", async () => {
+    const p=await rpc("presupuesto.crear",presupuesto());
+    const c=await rpc("presupuesto.convertir",{id:p.id});
+    await rpc("abono.cobrar",{cuenta_id:c.cuenta_cobrar_id,efectivo:35});
+    const solicitudes=await count("clinica_privada.solicitudes_operacion");
+    const antes=await resumenCaja();
+    await adminQuery("create function pg_temp.fallar_auditoria() returns trigger language plpgsql as $$ begin raise exception 'Falla de auditoría integral'; end; $$");
+    await adminQuery("create trigger falla_integral before insert on public.auditoria for each row execute function pg_temp.fallar_auditoria()");
+    const id=randomUUID(), datos={fecha:f.hoy,efectivo_contado:35,tarjeta_reportada:0,transferencia_reportada:0,resumen_esperado:antes.huella};
+    await assert.rejects(rpc("cierre.crear",datos,id),/Falla de auditoría integral/);
+    assert.equal(await count("public.cierres_caja"),0);
+    assert.equal(await count("clinica_privada.solicitudes_operacion"),solicitudes);
+    assert.deepEqual(await resumenCaja(),antes);
+    await adminQuery("drop trigger falla_integral on public.auditoria");
+    const cierre=await rpc("cierre.crear",datos,id);
+    assert.equal(cierre.estado,"Cuadrado"); assert.equal(cierre.total_cobrado,35);
+    assert.deepEqual(await rpc("cierre.crear",datos,id),cierre);
+    assert.equal(await count("public.cierres_caja"),1);
 });

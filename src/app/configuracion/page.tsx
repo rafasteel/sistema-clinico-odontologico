@@ -1,6 +1,7 @@
 "use client";
 
-import { FormEvent, useEffect, useState } from "react";
+import { useCargaInicial } from "@/hooks/useCargaInicial";
+import { FormEvent, useState } from "react";
 import {
     AlertTriangle,
     BadgeDollarSign,
@@ -164,9 +165,7 @@ export default function ConfiguracionPage() {
         }
     }
 
-    useEffect(() => {
-        cargarConfiguracion();
-    }, []);
+    useCargaInicial(cargarConfiguracion);
 
     function actualizarCampo<K extends keyof FormularioConfiguracion>(
         campo: K,

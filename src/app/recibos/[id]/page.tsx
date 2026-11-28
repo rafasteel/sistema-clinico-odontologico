@@ -1,11 +1,11 @@
 "use client";
 
+import { useCargaInicial } from "@/hooks/useCargaInicial";
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { useParams } from "next/navigation";
 import {
     ArrowLeft,
-    FileText,
     Loader2,
     Printer,
     ReceiptText,
@@ -257,11 +257,7 @@ export default function ReciboPage() {
         }
     }
 
-    useEffect(() => {
-        if (!ventaId) return;
-
-        cargarDatos();
-    }, [ventaId]);
+    useCargaInicial(cargarDatos, ventaId, Boolean(ventaId));
 
     const totalPagado = venta
         ? numero(venta.efectivo) + numero(venta.tarjeta) + numero(venta.transferencia)

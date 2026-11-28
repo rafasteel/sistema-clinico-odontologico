@@ -1,9 +1,9 @@
 "use client";
 
+import { useCargaInicial } from "@/hooks/useCargaInicial";
 import { calcularSaldosAbono } from "@/lib/resumenFinanciero";
-
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { useParams } from "next/navigation";
 import {
     ArrowLeft,
@@ -265,11 +265,7 @@ export default function ReciboAbonoPage() {
         }
     }
 
-    useEffect(() => {
-        if (!abonoId) return;
-
-        cargarDatos();
-    }, [abonoId]);
+    useCargaInicial(cargarDatos, abonoId, Boolean(abonoId));
 
     function imprimir() {
         window.print();

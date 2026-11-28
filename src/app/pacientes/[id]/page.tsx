@@ -1,9 +1,9 @@
 "use client";
 
+import { useCargaInicial } from "@/hooks/useCargaInicial";
 import { resumirVentas } from "@/lib/resumenFinanciero";
-
 import Link from "next/link";
-import { FormEvent, useEffect, useMemo, useState } from "react";
+import { FormEvent, useMemo, useState } from "react";
 import { useParams } from "next/navigation";
 import {
     Activity,
@@ -385,7 +385,7 @@ function horaSolo(valor: unknown) {
     return convertido.slice(0, 5);
 }
 
-function convertirCitaSupabase(data: Record<string, any>): Cita {
+function convertirCitaSupabase(data: Record<string, unknown>): Cita {
     return {
         id: texto(data.id),
         pacienteId: texto(data.paciente_id || data.pacienteId),
@@ -404,7 +404,7 @@ function convertirCitaSupabase(data: Record<string, any>): Cita {
     };
 }
 
-function convertirVentaSupabase(data: Record<string, any>): Venta {
+function convertirVentaSupabase(data: Record<string, unknown>): Venta {
     return {
         id: texto(data.id),
         fecha: fechaSolo(data.fecha || data.creado_en || data.creadaEn),
@@ -425,7 +425,7 @@ function convertirVentaSupabase(data: Record<string, any>): Venta {
     };
 }
 
-function convertirCuentaSupabase(data: Record<string, any>): CuentaPorCobrar {
+function convertirCuentaSupabase(data: Record<string, unknown>): CuentaPorCobrar {
     return {
         id: texto(data.id),
         ventaId: texto(data.venta_id || data.ventaId),
@@ -453,7 +453,7 @@ async function listarCitasPacienteSupabaseDirecto(pacienteId: string) {
     if (error) throw new Error(error.message);
 
     return (data || []).map((item) =>
-        convertirCitaSupabase(item as Record<string, any>)
+        convertirCitaSupabase(item as Record<string, unknown>)
     );
 }
 
@@ -470,7 +470,7 @@ async function listarVentasPacienteSupabaseDirecto(pacienteId: string) {
     if (error) throw new Error(error.message);
 
     return (data || []).map((item) =>
-        convertirVentaSupabase(item as Record<string, any>)
+        convertirVentaSupabase(item as Record<string, unknown>)
     );
 }
 
@@ -486,7 +486,7 @@ async function listarCuentasPacienteSupabaseDirecto(pacienteId: string) {
     if (error) throw new Error(error.message);
 
     return (data || []).map((item) =>
-        convertirCuentaSupabase(item as Record<string, any>)
+        convertirCuentaSupabase(item as Record<string, unknown>)
     );
 }
 
@@ -622,12 +622,7 @@ export default function PerfilPacientePage() {
         }
     }
 
-    useEffect(() => {
-        if (pacienteId) {
-            cargarPerfilPaciente();
-        }
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [pacienteId]);
+    useCargaInicial(cargarPerfilPaciente, pacienteId, Boolean(pacienteId));
 
     function actualizarNota<K extends keyof FormularioNota>(
         campo: K,

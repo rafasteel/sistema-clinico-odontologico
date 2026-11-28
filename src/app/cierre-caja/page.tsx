@@ -1,8 +1,8 @@
 "use client";
 
+import { useCargaInicial } from "@/hooks/useCargaInicial";
 import { resumirVentas } from "@/lib/resumenFinanciero";
-
-import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
+import { FormEvent, useMemo, useRef, useState } from "react";
 import {
     AlertTriangle,
     Banknote,
@@ -309,10 +309,7 @@ export default function CierreCajaPage() {
         }
     }
 
-    useEffect(() => {
-        cargarDatos();
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [fechaSeleccionada]);
+    useCargaInicial(cargarDatos, fechaSeleccionada);
 
     function actualizarCampo<K extends keyof FormularioCierre>(
         campo: K,

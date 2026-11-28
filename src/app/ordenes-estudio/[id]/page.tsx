@@ -1,7 +1,8 @@
 "use client";
 
+import { useCargaInicial } from "@/hooks/useCargaInicial";
 import Link from "next/link";
-import { FormEvent, useEffect, useMemo, useState } from "react";
+import { FormEvent, useMemo, useState } from "react";
 import { useParams } from "next/navigation";
 import {
     AlertTriangle,
@@ -12,7 +13,6 @@ import {
     RefreshCcw,
     Save,
     Search,
-    Stethoscope,
     XCircle,
 } from "lucide-react";
 import {
@@ -250,9 +250,7 @@ export default function OrdenEstudioPage() {
         }
     }
 
-    useEffect(() => {
-        cargarDatos();
-    }, [pacienteId]);
+    useCargaInicial(cargarDatos, pacienteId);
 
     function actualizarCampo<K extends keyof FormularioOrden>(
         campo: K,

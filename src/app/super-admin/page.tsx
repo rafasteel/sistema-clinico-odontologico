@@ -1,6 +1,8 @@
 "use client";
 
-import { FormEvent, useEffect, useMemo, useState } from "react";
+import { useCargaInicial } from "@/hooks/useCargaInicial";
+import { fechaLegible } from "@/lib/fechas";
+import { FormEvent, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
     AlertTriangle,
@@ -159,20 +161,6 @@ function estadoColor(estado: string) {
     return "bg-slate-100 text-slate-700 border-slate-200";
 }
 
-function fechaLegible(fecha?: string | null) {
-    if (!fecha) return "Sin fecha";
-
-    try {
-        return new Date(fecha).toLocaleDateString("es-NI", {
-            year: "numeric",
-            month: "short",
-            day: "2-digit",
-        });
-    } catch {
-        return fecha;
-    }
-}
-
 export default function SuperAdminPage() {
     const router = useRouter();
     const supabase = useMemo(() => crearClienteSupabase(), []);
@@ -280,10 +268,7 @@ export default function SuperAdminPage() {
         }
     }
 
-    useEffect(() => {
-        cargarDatos();
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, []);
+    useCargaInicial(cargarDatos);
 
     async function obtenerTokenSesion() {
         const {

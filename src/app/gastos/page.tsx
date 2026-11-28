@@ -1,6 +1,7 @@
 "use client";
 
-import { FormEvent, useEffect, useMemo, useState } from "react";
+import { useCargaInicial } from "@/hooks/useCargaInicial";
+import { FormEvent, useMemo, useState } from "react";
 import {
     AlertTriangle,
     BadgeDollarSign,
@@ -103,14 +104,6 @@ function fechaHoyLocal() {
 
 function mesActualLocal() {
     return fechaHoyLocal().slice(0, 7);
-}
-
-function horaActualLocal() {
-    const fecha = new Date();
-    const hours = String(fecha.getHours()).padStart(2, "0");
-    const minutes = String(fecha.getMinutes()).padStart(2, "0");
-
-    return `${hours}:${minutes}`;
 }
 
 function numero(valor: string) {
@@ -225,10 +218,7 @@ export default function GastosPage() {
         }
     }
 
-    useEffect(() => {
-        cargarDatos(mesSeleccionado);
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [mesSeleccionado]);
+    useCargaInicial(() => cargarDatos(mesSeleccionado), mesSeleccionado);
 
 
     function actualizarCampo<K extends keyof FormularioGasto>(
@@ -427,7 +417,7 @@ export default function GastosPage() {
     const gastoPromedio =
         cantidadActivosMes > 0 ? totalMes / cantidadActivosMes : 0;
 
-    const resumenCategorias = useMemo(() => {
+    const resumenCategorias = (() => {
         const mapa = new Map<string, number>();
 
         gastosMesActivos.forEach((gasto) => {
@@ -437,9 +427,9 @@ export default function GastosPage() {
         return Array.from(mapa.entries())
             .map(([categoria, total]) => ({ categoria, total }))
             .sort((a, b) => b.total - a.total);
-    }, [gastosMesActivos]);
+    })();
 
-    const resumenMetodos = useMemo(() => {
+    const resumenMetodos = (() => {
         const mapa = new Map<string, number>();
 
         gastosMesActivos.forEach((gasto) => {
@@ -449,7 +439,7 @@ export default function GastosPage() {
         return Array.from(mapa.entries())
             .map(([metodo, total]) => ({ metodo, total }))
             .sort((a, b) => b.total - a.total);
-    }, [gastosMesActivos]);
+    })();
 
     const categoriaMayor = resumenCategorias[0];
 

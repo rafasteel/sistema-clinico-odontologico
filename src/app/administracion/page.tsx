@@ -1,6 +1,7 @@
 "use client";
 
-import { FormEvent, useEffect, useMemo, useState } from "react";
+import { useCargaInicial } from "@/hooks/useCargaInicial";
+import { FormEvent, useMemo, useState } from "react";
 import {
     AlertTriangle,
     CheckCircle2,
@@ -142,9 +143,7 @@ export default function AdministracionPage() {
         }
     }
 
-    useEffect(() => {
-        cargarDatos();
-    }, []);
+    useCargaInicial(cargarDatos);
 
     const puedeEditar = sesion?.rol === "ADMIN";
 
@@ -306,7 +305,6 @@ export default function AdministracionPage() {
     const usuariosActivos = usuarios.filter((usuario) => usuario.estado === "Activo").length;
     const usuariosInactivos = usuarios.filter((usuario) => usuario.estado === "Inactivo").length;
     const administradores = usuarios.filter((usuario) => usuario.rol === "ADMIN").length;
-    const usuariosClinicos = usuarios.filter((usuario) => usuario.rol === "DOCTOR" || usuario.rol === "RECEPCION").length;
 
     return (
         <AppShell

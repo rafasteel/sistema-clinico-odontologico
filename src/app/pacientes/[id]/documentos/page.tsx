@@ -1,7 +1,8 @@
 "use client";
 
+import { useCargaInicial } from "@/hooks/useCargaInicial";
 import Link from "next/link";
-import { ChangeEvent, FormEvent, useEffect, useMemo, useState } from "react";
+import { ChangeEvent, FormEvent, useMemo, useState } from "react";
 import { useParams } from "next/navigation";
 import {
     AlertTriangle,
@@ -202,9 +203,7 @@ export default function DocumentosPacientePage() {
         }
     }
 
-    useEffect(() => {
-        cargarDatos();
-    }, [pacienteId]);
+    useCargaInicial(cargarDatos, pacienteId);
 
     function actualizarCampo<K extends keyof FormularioDocumento>(
         campo: K,

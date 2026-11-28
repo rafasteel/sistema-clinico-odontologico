@@ -1,13 +1,13 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useCargaInicial } from "@/hooks/useCargaInicial";
+import { useMemo, useState } from "react";
 import {
     AlertTriangle,
     Archive,
     BadgeDollarSign,
     Banknote,
     CalendarClock,
-    CheckCircle2,
     ClipboardList,
     Database,
     Download,
@@ -218,9 +218,7 @@ export default function AuditoriaPage() {
         }
     }
 
-    useEffect(() => {
-        cargarEventos();
-    }, []);
+    useCargaInicial(cargarEventos);
 
     const eventosFiltrados = useMemo(() => {
         const texto = normalizar(busqueda.trim());

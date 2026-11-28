@@ -1,9 +1,10 @@
 "use client";
 
+import { useCargaInicial } from "@/hooks/useCargaInicial";
 import { usePerfilSistema } from "@/components/AccesoSistema";
 import { puedeAccederRuta } from "@/lib/permisos";
 import Link from "next/link";
-import { FormEvent, useEffect, useMemo, useState } from "react";
+import { FormEvent, useMemo, useState } from "react";
 import {
     AlertTriangle,
     ArrowRight,
@@ -326,9 +327,7 @@ export default function CuentasCobrarPage() {
         }
     }
 
-    useEffect(() => {
-        cargarDatos();
-    }, []);
+    useCargaInicial(cargarDatos);
 
     function actualizarFormularioAbono<K extends keyof FormularioAbono>(
         campo: K,

@@ -28,7 +28,6 @@ import {
     Wallet,
     X,
     BarChart3,
-    ClipboardList,
     Database,
     Search,
     Plus,

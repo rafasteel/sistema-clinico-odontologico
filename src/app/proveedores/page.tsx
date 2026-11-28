@@ -1,6 +1,7 @@
 "use client";
 
-import { FormEvent, useEffect, useMemo, useState } from "react";
+import { useCargaInicial } from "@/hooks/useCargaInicial";
+import { FormEvent, useMemo, useState } from "react";
 import {
     AlertTriangle,
     Banknote,
@@ -348,10 +349,7 @@ export default function ProveedoresPage() {
         }
     }
 
-    useEffect(() => {
-        cargarDatos();
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [mesSeleccionado]);
+    useCargaInicial(cargarDatos, mesSeleccionado);
 
     function actualizarProveedor<K extends keyof FormularioProveedor>(campo: K, valor: FormularioProveedor[K]) {
         setFormularioProveedor((datos) => ({ ...datos, [campo]: valor }));

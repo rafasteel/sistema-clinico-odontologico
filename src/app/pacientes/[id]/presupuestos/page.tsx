@@ -1,9 +1,10 @@
 "use client";
 
+import { useCargaInicial } from "@/hooks/useCargaInicial";
 import { usePerfilSistema } from "@/components/AccesoSistema";
 import { puedeConvertirPresupuesto, puedeEliminarPresupuesto } from "@/lib/permisos";
 import Link from "next/link";
-import { FormEvent, useEffect, useMemo, useState } from "react";
+import { FormEvent, useMemo, useState } from "react";
 import { useParams } from "next/navigation";
 import {
     AlertTriangle,
@@ -200,9 +201,7 @@ export default function PresupuestosPacientePage() {
         }
     }
 
-    useEffect(() => {
-        cargarDatos();
-    }, [pacienteId]);
+    useCargaInicial(cargarDatos, pacienteId);
 
     function actualizarCampo<K extends keyof FormularioPresupuesto>(
         campo: K,

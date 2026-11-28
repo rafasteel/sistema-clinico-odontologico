@@ -1,7 +1,8 @@
 "use client";
 
+import { useCargaInicial } from "@/hooks/useCargaInicial";
 import Link from "next/link";
-import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
+import { FormEvent, useMemo, useRef, useState } from "react";
 import { useParams } from "next/navigation";
 import {
     AlertTriangle,
@@ -116,17 +117,6 @@ type OdontogramaPaciente = {
     piezas: PiezaDental[];
     historial: HistorialOdontograma[];
 };
-
-type EstadoCita =
-    | "Programada"
-    | "Confirmada"
-    | "En espera"
-    | "En atención"
-    | "Atendida"
-    | "Cobrada"
-    | "Reagendada"
-    | "Cancelada"
-    | "No asistió";
 
 type DoctorAgenda = {
     id: string;
@@ -658,9 +648,9 @@ export default function OdontogramaPage() {
     const [estadoSeleccionado, setEstadoSeleccionado] =
         useState<EstadoDental>("Caries");
     const [notaEdicion, setNotaEdicion] = useState("");
-    const [procedimientoNombre, setProcedimientoNombre] = useState("");
-    const [procedimientoDescripcion, setProcedimientoDescripcion] = useState("");
-    const [procedimientoCosto, setProcedimientoCosto] = useState("0");
+    const [procedimientoNombre, setProcedimientoNombre] = useState(PROCEDIMIENTOS_SUGERIDOS.Caries.nombre);
+    const [procedimientoDescripcion, setProcedimientoDescripcion] = useState(PROCEDIMIENTOS_SUGERIDOS.Caries.descripcion);
+    const [procedimientoCosto, setProcedimientoCosto] = useState(String(PROCEDIMIENTOS_SUGERIDOS.Caries.costo));
     const [doctores, setDoctores] = useState<DoctorAgenda[]>([]);
     const [servicios, setServicios] = useState<ServicioAgenda[]>([]);
     const [modalCitaAbierto, setModalCitaAbierto] = useState(false);
@@ -725,17 +715,15 @@ export default function OdontogramaPage() {
         }
     }
 
-    useEffect(() => {
-        cargarDatos();
-    }, [pacienteId]);
+    useCargaInicial(cargarDatos, pacienteId);
 
-    useEffect(() => {
-        const sugerido = PROCEDIMIENTOS_SUGERIDOS[estadoSeleccionado];
-
+    function seleccionarEstado(estado: EstadoDental) {
+        setEstadoSeleccionado(estado);
+        const sugerido = PROCEDIMIENTOS_SUGERIDOS[estado];
         setProcedimientoNombre(sugerido.nombre);
         setProcedimientoDescripcion(sugerido.descripcion);
         setProcedimientoCosto(String(sugerido.costo));
-    }, [estadoSeleccionado, piezaSeleccionada]);
+    }
 
     const piezaActiva = useMemo(() => {
         return (
@@ -947,7 +935,7 @@ export default function OdontogramaPage() {
 
         setPiezaSeleccionada(piezaInicial.codigo);
         setCaraSeleccionada("centro");
-        setEstadoSeleccionado(piezaInicial.caras.centro);
+        seleccionarEstado(piezaInicial.caras.centro);
         setNotaEdicion(piezaInicial.nota || "");
     }
 
@@ -981,7 +969,7 @@ export default function OdontogramaPage() {
 
         if (pieza) {
             setDenticionActiva(pieza.denticion);
-            setEstadoSeleccionado(pieza.caras.centro);
+            seleccionarEstado(pieza.caras.centro);
             setNotaEdicion(pieza.nota || "");
         }
     }
@@ -994,7 +982,7 @@ export default function OdontogramaPage() {
 
         if (pieza) {
             setDenticionActiva(pieza.denticion);
-            setEstadoSeleccionado(pieza.caras[cara]);
+            seleccionarEstado(pieza.caras[cara]);
             setNotaEdicion(pieza.nota || "");
         }
     }
@@ -1154,7 +1142,7 @@ export default function OdontogramaPage() {
         setDenticionActiva("Permanente");
         setPiezaSeleccionada("11");
         setCaraSeleccionada("centro");
-        setEstadoSeleccionado("Sano");
+        seleccionarEstado("Sano");
         setNotaEdicion("");
     }
     async function crearTratamientoDesdePieza() {
@@ -1646,7 +1634,7 @@ export default function OdontogramaPage() {
                                 <button
                                     key={estado.valor}
                                     type="button"
-                                    onClick={() => setEstadoSeleccionado(estado.valor)}
+                                    onClick={() => seleccionarEstado(estado.valor)}
                                     className={`rounded-2xl border p-4 text-left transition-all ${estadoSeleccionado === estado.valor
                                         ? "ring-2 ring-teal-500 ring-offset-1"
                                         : ""

@@ -1,7 +1,8 @@
 "use client";
 
+import { useCargaInicial } from "@/hooks/useCargaInicial";
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { useParams } from "next/navigation";
 import {
     Activity,
@@ -297,12 +298,6 @@ function numero(valor: unknown) {
     if (Number.isNaN(convertido)) return 0;
 
     return convertido;
-}
-
-function texto(valor: unknown, respaldo = "") {
-    const convertido = String(valor ?? "").trim();
-
-    return convertido || respaldo;
 }
 
 function formatoMoneda(valor: number, simbolo = "C$") {
@@ -685,9 +680,7 @@ export default function LineaTiempoPacientePage() {
         }
     }
 
-    useEffect(() => {
-        cargarDatos();
-    }, [pacienteId]);
+    useCargaInicial(cargarDatos, pacienteId);
 
     const eventos = useMemo<EventoLineaTiempo[]>(() => {
         const eventosCitas: EventoLineaTiempo[] = citas.map((cita) => ({
