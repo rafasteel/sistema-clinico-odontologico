@@ -15,6 +15,8 @@ before(async () => {
     await db.exec(sql("../supabase/migrations/20261124004329_fase_2_cita_cobro_unico.sql"));
     await db.exec(sql("../supabase/migrations/20261124010453_fase_3_coherencia_financiera.sql"));
     await db.exec(sql("../supabase/migrations/20261124011213_fase_3_validacion_solicitud.sql"));
+    await db.exec(sql("../supabase/migrations/20261128191055_fase_4_roles_agenda.sql"));
+    await db.exec(sql("../supabase/migrations/20261128191813_fase_4_identidad_horarios.sql"));
 });
 after(async () => { await db?.close(); });
 beforeEach(async () => {
@@ -33,6 +35,107 @@ beforeEach(async () => {
     await db.exec("set local role authenticated");
 });
 afterEach(async () => { await db.exec("reset role; rollback"); });
+
+async function cita(datos = {}) {
+    if (!f.doctor) {
+        f.doctor = randomUUID(); f.servicio = randomUUID();
+        await adminQuery("insert into public.doctores(id,clinica_id,nombre) values($1,$2,'Doctor')",[f.doctor,f.clinica]);
+        await adminQuery("insert into public.servicios(id,clinica_id,nombre) values($1,$2,'Servicio')",[f.servicio,f.clinica]);
+    }
+    return {paciente_id:f.paciente,doctor_id:f.doctor,servicio_id:f.servicio,fecha:"2028-01-31",hora:"09:00",duracion_minutos:30,costo:100,...datos};
+}
+
+test("Fase 4: mensual conserva el ancla 31 y contempla febrero bisiesto", async()=>{
+    const filas=await rpc("cita.crear",await cita({recurrencia:"Mensual",cantidad_repeticiones:4}));
+    assert.deepEqual(filas.map(c=>c.fecha),["2028-01-31","2028-02-29","2028-03-31","2028-04-30"]);
+    assert.equal(filas[0].cita_origen_id,null); assert.equal(filas[3].cita_origen_id,filas[0].id);
+    assert.equal(filas[0].paciente_nombre,"Paciente");
+});
+test("Fase 4: febrero no bisiesto se ajusta al 28 sin desplazar marzo",async()=>{
+    const filas=await rpc("cita.crear",await cita({fecha:"2027-01-30",recurrencia:"Mensual",cantidad_repeticiones:3}));
+    assert.deepEqual(filas.map(c=>c.fecha),["2027-01-30","2027-02-28","2027-03-30"]);
+});
+for(const [recurrencia,fechas] of [["Semanal",["2028-01-31","2028-02-07","2028-02-14"]],["Quincenal",["2028-01-31","2028-02-14","2028-02-28"]]]) {
+    test(`Fase 4: ${recurrencia} cruza el mes correctamente`,async()=>{
+        const filas=await rpc("cita.crear",await cita({recurrencia,cantidad_repeticiones:3}));assert.deepEqual(filas.map(c=>c.fecha),fechas);
+    });
+}
+test("Fase 4: solapamiento parcial rechaza y horarios contiguos se permiten",async()=>{
+    await rpc("cita.crear",await cita());
+    await assert.rejects(rpc("cita.crear",await cita({hora:"09:29"})),{code:"PT409"});
+    await rpc("cita.crear",await cita({hora:"09:30"}));assert.equal(await count("public.citas"),2);
+});
+test("Fase 4: el mismo paciente no reserva dos doctores simultáneos",async()=>{
+    await rpc("cita.crear",await cita());const otro=randomUUID();
+    await adminQuery("insert into doctores(id,clinica_id,nombre) values($1,$2,'Otro doctor')",[otro,f.clinica]);
+    await assert.rejects(rpc("cita.crear",await cita({doctor_id:otro})),{code:"PT409"});
+});
+test("Fase 4: personas con igual nombre y distintos identificadores pueden coincidir",async()=>{
+    await rpc("cita.crear",await cita());const otroDoctor=randomUUID(),otroPaciente=randomUUID();
+    await adminQuery("insert into doctores(id,clinica_id,nombre) values($1,$2,'Doctor')",[otroDoctor,f.clinica]);
+    await adminQuery("insert into pacientes(id,clinica_id,nombre) values($1,$2,'Paciente')",[otroPaciente,f.clinica]);
+    await rpc("cita.crear",await cita({doctor_id:otroDoctor,paciente_id:otroPaciente}));
+    assert.equal(await count("public.citas"),2);
+});
+test("Fase 4: registros históricos sin referencia comprueban el nombre del doctor",async()=>{
+    await cita();await adminQuery("insert into citas(clinica_id,doctor_nombre,fecha,hora) values($1,'Doctor','2028-01-31','09:00')",[f.clinica]);
+    await assert.rejects(rpc("cita.crear",await cita()),{code:"PT409"});
+});
+test("Fase 4: un conflicto tardío revierte toda la serie y su solicitud",async()=>{
+    await rpc("cita.crear",await cita({fecha:"2028-03-31"}));
+    await assert.rejects(rpc("cita.crear",await cita({recurrencia:"Mensual",cantidad_repeticiones:4})),{code:"PT409"});
+    assert.equal(await count("public.citas"),1);assert.equal(await count("clinica_privada.solicitudes_operacion"),1);
+});
+test("Fase 4: cancelar libera el horario y reactivar vuelve a comprobarlo",async()=>{
+    const [c]=await rpc("cita.crear",await cita());
+    await rpc("cita.actualizar",{id:c.id,estado:"Cancelada"});await rpc("cita.crear",await cita());
+    await assert.rejects(rpc("cita.actualizar",{id:c.id,estado:"Confirmada"}),{code:"PT409"});
+});
+test("Fase 4: reagendar comprueba el nuevo intervalo",async()=>{
+    const [c]=await rpc("cita.crear",await cita());await rpc("cita.crear",await cita({hora:"10:00"}));
+    await assert.rejects(rpc("cita.actualizar",{id:c.id,hora:"09:50"}),{code:"PT409"});
+    assert.equal((await rpc("cita.actualizar",{id:c.id,hora:"11:00"})).hora,"11:00:00");
+});
+test("Fase 4: reintentar una serie no duplica sus citas",async()=>{
+    const d=await cita({recurrencia:"Mensual",cantidad_repeticiones:3}),id=randomUUID();
+    assert.deepEqual(await rpc("cita.crear",d,id),await rpc("cita.crear",d,id));assert.equal(await count("public.citas"),3);
+});
+test("Fase 4: cita inexistente o ajena produce error sin éxito vacío",async()=>{
+    await assert.rejects(rpc("cita.actualizar",{id:randomUUID(),estado:"Cancelada"}),{code:"42501"});
+    await assert.rejects(rpc("cita.crear",await cita({paciente_id:f.pacienteAjeno})),{code:"42501"});
+});
+test("Fase 4: una versión anterior no pisa los cambios de la cita",async()=>{
+    const [c]=await rpc("cita.crear",await cita());
+    await assert.rejects(rpc("cita.actualizar",{id:c.id,version_esperada:"2000-01-01T00:00:00Z",hora:"11:00"}),{code:"PT409"});
+});
+for(const cambio of [{duracion_minutos:0},{duracion_minutos:-1},{hora:"23:50",duracion_minutos:30},{fecha:"2027-02-30"},{costo:-1},{estado:"Cobrada"},{recurrencia:"Mensual",cantidad_repeticiones:61}]) {
+    test(`Fase 4: rechaza cita inválida ${JSON.stringify(cambio)}`,async()=>{
+        await assert.rejects(rpc("cita.crear",await cita(cambio)));assert.equal(await count("public.citas"),0);
+    });
+}
+for(const rol of ["DOCTOR","RECEPCION"]) test(`Fase 4: ${rol} crea y confirma citas`,async()=>{
+    const d=await cita();await adminQuery("update usuarios_perfiles set rol=$1 where id=$2",[rol,f.perfil]);
+    const [c]=await rpc("cita.crear",d);assert.equal((await rpc("cita.actualizar",{id:c.id,estado:"Confirmada"})).estado,"Confirmada");
+});
+test("Fase 4: CAJA consulta datos mínimos y cobra sin leer el expediente",async()=>{
+    const [c]=await rpc("cita.crear",await cita({observaciones:"Dato clínico privado"}));
+    await adminQuery("update usuarios_perfiles set rol='CAJA' where id=$1",[f.perfil]);
+    const datos=(await db.query("select public.listar_citas_cobro() as r")).rows[0].r;
+    assert.equal(datos[0].id,c.id);assert.equal(datos[0].observaciones,undefined);assert.equal(datos[0].confirmacion_token,undefined);
+    assert.equal((await db.query("select * from citas")).rows.length,0);assert.equal((await db.query("select * from pacientes")).rows.length,0);
+    assert.equal((await rpc("venta.registrar",venta({cita_id:c.id,paciente_id:f.paciente}))).venta.cita_id,c.id);
+    await assert.rejects(rpc("cita.crear",await cita()),{code:"42501"});
+});
+test("Fase 4: cambiar a CAJA tampoco permite repetir una creación anterior",async()=>{
+    const d=await cita(),id=randomUUID();await rpc("cita.crear",d,id);
+    await adminQuery("update usuarios_perfiles set rol='CAJA' where id=$1",[f.perfil]);
+    await assert.rejects(rpc("cita.crear",d,id),{code:"42501"});
+});
+test("Fase 4: una cita con cobro activo solo cambia después de anularlo",async()=>{
+    const [c]=await rpc("cita.crear",await cita());const r=await rpc("venta.registrar",venta({cita_id:c.id,paciente_id:f.paciente}));
+    await assert.rejects(rpc("cita.actualizar",{id:c.id,estado:"Cancelada"}),{code:"PT409"});
+    await rpc("venta.anular",{id:r.venta.id});assert.equal((await rpc("cita.actualizar",{id:c.id,estado:"Cancelada"})).estado,"Cancelada");
+});
 
 async function rpc(operacion, datos, id = randomUUID()) {
     await db.exec("savepoint solicitud");

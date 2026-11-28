@@ -22,6 +22,8 @@ import {
     UserRound,
     XCircle,
 } from "lucide-react";
+import { usePerfilSistema } from "@/components/AccesoSistema";
+import { puedeAccederRuta } from "@/lib/permisos";
 import AppShell from "@/components/AppShell";
 import {
     ConfiguracionClinica,
@@ -100,6 +102,7 @@ type Cita = {
     estado: EstadoCitaSupabase;
     observaciones: string;
     creadaEn: string;
+    actualizadoEn: string;
     citaOrigenId?: string | null;
     repeticion?: number;
     totalRepeticiones?: number;
@@ -285,6 +288,7 @@ function convertirCita(cita: CitaSupabase): Cita {
         estado: cita.estado || "Programada",
         observaciones: cita.observaciones || "",
         creadaEn: cita.creado_en || "",
+        actualizadoEn: cita.actualizado_en,
         citaOrigenId: cita.cita_origen_id,
     };
 }
@@ -320,6 +324,7 @@ function textoCitaRecurrente(cita: Cita) {
 }
 
 export default function AgendaPage() {
+    const perfil = usePerfilSistema();
     const [configuracion, setConfiguracion] = useState<ConfiguracionClinica>(
         CONFIGURACION_PREDETERMINADA
     );
@@ -478,6 +483,7 @@ export default function AgendaPage() {
         try {
             if (citaEditandoId) {
                 await actualizarCitaSupabase(citaEditandoId, {
+                    version_esperada: citas.find(c => c.id === citaEditandoId)?.actualizadoEn,
                     paciente_id: paciente.id,
                     paciente_nombre: paciente.nombre,
                     doctor_id: doctor.id,
@@ -559,7 +565,7 @@ export default function AgendaPage() {
 
     async function cambiarEstadoCita(citaId: string, estado: EstadoCitaSupabase) {
         try {
-            await cambiarEstadoCitaSupabase(citaId, estado);
+            await cambiarEstadoCitaSupabase(citaId, estado, citas.find(c => c.id === citaId)?.actualizadoEn);
             await cargarDatos();
         } catch (errorActual) {
             const mensaje =
@@ -998,7 +1004,7 @@ export default function AgendaPage() {
 
                             {formulario.recurrencia !== "No repetir" && !citaEditandoId && (
                                 <p className="mt-2 rounded-2xl bg-purple-50 px-4 py-3 text-xs font-bold text-purple-700">
-                                    Se crearán 12 citas {textoRecurrenciaPlural(formulario.recurrencia)}.
+                                    Se crearán 12 citas {textoRecurrenciaPlural(formulario.recurrencia)}. Al repetir mensualmente, se usará el último día si el mes no tiene el día original. Si existe un choque de horario, no se guardará la serie.
                                 </p>
                             )}
 
@@ -1224,7 +1230,7 @@ export default function AgendaPage() {
                                                     </button>
                                                 )}
 
-                                            {cita.estado === "Atendida" && (
+                                            {cita.estado === "Atendida" && puedeAccederRuta(perfil.rol, "/caja") && (
                                                 <Link
                                                     href="/caja"
                                                     className="flex items-center gap-1.5 rounded-xl bg-emerald-50 px-3 py-2 text-[11px] font-bold text-emerald-700 hover:bg-emerald-100"
@@ -1235,6 +1241,7 @@ export default function AgendaPage() {
                                             )}
 
                                             <button
+                                                disabled={cita.estado === "Cobrada" || guardando}
                                                 onClick={() => editarCita(cita)}
                                                 className="flex items-center gap-1.5 rounded-xl bg-white px-3 py-2 text-[11px] font-bold text-slate-700 shadow-sm hover:bg-slate-50"
                                             >
@@ -1256,6 +1263,7 @@ export default function AgendaPage() {
                                                 )}
 
                                             <button
+                                                disabled={cita.estado === "Cobrada" || cita.estado === "Cancelada" || guardando}
                                                 onClick={() => eliminarCita(cita.id)}
                                                 className="flex items-center gap-1.5 rounded-xl bg-slate-100 px-3 py-2 text-[11px] font-bold text-slate-500 hover:bg-slate-200"
                                             >

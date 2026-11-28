@@ -1,5 +1,7 @@
 "use client";
 
+import { usePerfilSistema } from "@/components/AccesoSistema";
+import ResumenPorRol from "@/components/ResumenPorRol";
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import {
@@ -186,6 +188,11 @@ function colorEstadoCita(estado: EstadoCita) {
 }
 
 export default function InicioPage() {
+    const perfil = usePerfilSistema();
+    return perfil.rol === "ADMIN" ? <ResumenAdministrador /> : <ResumenPorRol titulo="Inicio" />;
+}
+
+function ResumenAdministrador() {
     const [usuario, setUsuario] = useState<UsuarioSesion | null>(null);
     const [configuracion, setConfiguracion] = useState<ConfiguracionClinica>(
         CONFIGURACION_PREDETERMINADA

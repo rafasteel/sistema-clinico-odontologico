@@ -152,12 +152,23 @@ end; $$;
 select set_config('request.jwt.claim.sub', pg_temp.id('auth_ADMIN')::text, true);
 select pg_temp.comprobar((public.verificar_acceso_clinica()->>'permitido')::boolean, 'ADMIN activo con licencia valida');
 select pg_temp.comprobar((select count(*)=1 from public.pacientes where id in (pg_temp.id('pacientes_A'),pg_temp.id('pacientes_B'))), 'RLS solo permite pacientes de su clinica');
-insert into public.citas(clinica_id,paciente_id,fecha,hora,creado_por)
-values(pg_temp.id('clinica_A'),pg_temp.id('pacientes_A'),current_date,'10:00',pg_temp.id('perfil_ADMIN'));
-select pg_temp.comprobar(true, 'Escritura legitima de ADMIN permitida');
-select pg_temp.denegado($q$insert into public.citas(clinica_id,paciente_id,fecha,hora,creado_por)
+do $$ begin
+if to_regprocedure('clinica_privada.fase4_ejecutar(text,jsonb,uuid)') is not null then
+    perform public.ejecutar_operacion_clinica('cita.crear',jsonb_build_object('paciente_id',pg_temp.id('pacientes_A'),
+        'doctor_id',pg_temp.id('doctores_A'),'servicio_id',pg_temp.id('servicios_A'),'fecha',current_date,'hora','10:00'),gen_random_uuid());
+    perform pg_temp.comprobar(true, 'Escritura legitima de ADMIN mediante RPC permitida');
+    perform pg_temp.denegado($q$select public.ejecutar_operacion_clinica('cita.crear',jsonb_build_object('paciente_id',pg_temp.id('pacientes_B'),
+        'doctor_id',pg_temp.id('doctores_A'),'servicio_id',pg_temp.id('servicios_A'),'fecha',current_date,'hora','11:00'),gen_random_uuid())$q$,
+        '42501','RPC autenticado con paciente ajeno rechazado');
+else
+    insert into public.citas(clinica_id,paciente_id,fecha,hora,creado_por)
+    values(pg_temp.id('clinica_A'),pg_temp.id('pacientes_A'),current_date,'10:00',pg_temp.id('perfil_ADMIN'));
+    perform pg_temp.comprobar(true, 'Escritura legitima de ADMIN permitida');
+    perform pg_temp.denegado($q$insert into public.citas(clinica_id,paciente_id,fecha,hora,creado_por)
 values(pg_temp.id('clinica_A'),pg_temp.id('pacientes_B'),current_date,'10:00',pg_temp.id('perfil_ADMIN'))$q$,
 '23503', 'INSERT autenticado con paciente ajeno rechazado');
+end if;
+end; $$;
 
 -- A08: autor y fechas no se toman del cliente.
 insert into public.auditoria(id,clinica_id,usuario_id,usuario_perfil_id,usuario_nombre,rol_usuario,modulo,accion,creada_en,creado_en)

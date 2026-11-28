@@ -2,6 +2,8 @@
 
 import { resumirVentas } from "@/lib/resumenFinanciero";
 
+import { usePerfilSistema } from "@/components/AccesoSistema";
+import ResumenPorRol from "@/components/ResumenPorRol";
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import {
@@ -386,6 +388,11 @@ function convertirCierre(cierre: CierreCajaSupabase): CierreCaja {
 }
 
 export default function DashboardPage() {
+    const perfil = usePerfilSistema();
+    return perfil.rol === "ADMIN" ? <ResumenAdministrador /> : <ResumenPorRol titulo="Dashboard" />;
+}
+
+function ResumenAdministrador() {
     const [configuracion, setConfiguracion] = useState<ConfiguracionClinica>(
         CONFIGURACION_PREDETERMINADA
     );

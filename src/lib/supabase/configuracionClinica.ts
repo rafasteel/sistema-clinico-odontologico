@@ -169,7 +169,7 @@ async function obtenerContextoClinica() {
 
 export async function obtenerConfiguracionClinicaSupabase() {
     const supabase = crearClienteSupabase();
-    const { perfil, clinicaId } = await obtenerContextoClinica();
+    const { clinicaId } = await obtenerContextoClinica();
 
     const { data: configuracionData, error: errorConfig } = await supabase
         .from("configuraciones_clinicas")
@@ -179,34 +179,7 @@ export async function obtenerConfiguracionClinicaSupabase() {
 
     if (errorConfig) throw new Error(errorConfig.message);
 
-    let configuracion = configuracionData as ConfiguracionClinicaSupabase | null;
-
-    if (!configuracion) {
-        const configInicial = CONFIGURACION_PREDETERMINADA;
-
-        const { data: nuevaConfig, error: errorInsert } = await supabase
-            .from("configuraciones_clinicas")
-            .insert({
-                clinica_id: clinicaId,
-                nombre_clinica: configInicial.nombreClinica,
-                telefono: configInicial.telefono,
-                whatsapp: configInicial.whatsapp,
-                correo: configInicial.correo,
-                direccion: configInicial.direccion,
-                ruc: configInicial.ruc,
-                moneda: configInicial.moneda,
-                simbolo_moneda: configInicial.simboloMoneda,
-                comision_pos: configInicial.comisionPOS,
-                mensaje_recibo: configInicial.mensajeRecibo,
-                creado_por: perfil.id,
-            })
-            .select("*")
-            .single();
-
-        if (errorInsert) throw new Error(errorInsert.message);
-
-        configuracion = nuevaConfig as ConfiguracionClinicaSupabase;
-    }
+    const configuracion = configuracionData as ConfiguracionClinicaSupabase | null;
 
     const { data: posesData, error: errorPOS } = await supabase
         .from("pos_clinica")
@@ -216,28 +189,7 @@ export async function obtenerConfiguracionClinicaSupabase() {
 
     if (errorPOS) throw new Error(errorPOS.message);
 
-    let poses = (posesData || []) as POSClinicaSupabase[];
-
-    if (poses.length === 0) {
-        const posPredeterminado = CONFIGURACION_PREDETERMINADA.poses[0];
-
-        const { data: nuevoPOS, error: errorInsertPOS } = await supabase
-            .from("pos_clinica")
-            .insert({
-                clinica_id: clinicaId,
-                codigo: posPredeterminado.id,
-                nombre: posPredeterminado.nombre,
-                banco: posPredeterminado.banco,
-                comision: posPredeterminado.comision,
-                activo: posPredeterminado.activo,
-                creado_por: perfil.id,
-            })
-            .select("*");
-
-        if (errorInsertPOS) throw new Error(errorInsertPOS.message);
-
-        poses = (nuevoPOS || []) as POSClinicaSupabase[];
-    }
+    const poses = (posesData || []) as POSClinicaSupabase[];
 
     const configuracionFinal = convertirDesdeSupabase(configuracion, poses);
     guardarConfiguracionClinica(configuracionFinal);

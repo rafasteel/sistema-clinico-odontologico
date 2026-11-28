@@ -1,5 +1,7 @@
 "use client";
 
+import { usePerfilSistema } from "@/components/AccesoSistema";
+import { puedeConvertirPresupuesto, puedeEliminarPresupuesto } from "@/lib/permisos";
 import Link from "next/link";
 import { FormEvent, useEffect, useMemo, useState } from "react";
 import { useParams } from "next/navigation";
@@ -154,6 +156,7 @@ function convertirPaciente(paciente: PacienteSupabase): Paciente {
 }
 
 export default function PresupuestosPacientePage() {
+    const perfil = usePerfilSistema();
     const params = useParams();
     const pacienteId = String(params.id || "");
 
@@ -562,8 +565,8 @@ export default function PresupuestosPacientePage() {
                                         <Link href={`/presupuestos/${presupuesto.id}`} className="flex items-center gap-2 rounded-xl bg-blue-50 px-4 py-2.5 text-[12px] font-bold text-blue-700 hover:bg-blue-100"><FileText className="h-4 w-4" /> Ver / imprimir</Link>
                                         {presupuesto.estado !== "Aprobado" && presupuesto.estado !== "Convertido a venta" && (<button type="button" disabled={guardando} onClick={() => actualizarEstadoPresupuesto(presupuesto.id, "Aprobado")} className="flex items-center gap-2 rounded-xl bg-emerald-50 px-4 py-2.5 text-[12px] font-bold text-emerald-700 hover:bg-emerald-100 disabled:opacity-60"><CheckCircle2 className="h-4 w-4" /> Aprobar</button>)}
                                         {presupuesto.estado !== "Rechazado" && presupuesto.estado !== "Convertido a venta" && (<button type="button" disabled={guardando} onClick={() => actualizarEstadoPresupuesto(presupuesto.id, "Rechazado")} className="flex items-center gap-2 rounded-xl bg-red-50 px-4 py-2.5 text-[12px] font-bold text-red-700 hover:bg-red-100 disabled:opacity-60"><XCircle className="h-4 w-4" /> Rechazar</button>)}
-                                        {presupuesto.estado !== "Convertido a venta" && presupuesto.estado !== "Rechazado" && (<button type="button" disabled={guardando} onClick={() => convertirPresupuestoAVenta(presupuesto.id)} className="flex items-center gap-2 rounded-xl bg-slate-900 px-4 py-2.5 text-[12px] font-bold text-white hover:bg-slate-800 disabled:opacity-60"><CreditCard className="h-4 w-4" /> Convertir a venta</button>)}
-                                        <button type="button" disabled={guardando} onClick={() => eliminarPresupuesto(presupuesto.id)} className="flex items-center gap-2 rounded-xl bg-white px-4 py-2.5 text-[12px] font-bold text-slate-700 shadow-sm hover:bg-slate-50 disabled:opacity-60"><Trash2 className="h-4 w-4" /> Eliminar</button>
+                                        {puedeConvertirPresupuesto(perfil.rol) && presupuesto.estado !== "Convertido a venta" && presupuesto.estado !== "Rechazado" && (<button type="button" disabled={guardando} onClick={() => convertirPresupuestoAVenta(presupuesto.id)} className="flex items-center gap-2 rounded-xl bg-slate-900 px-4 py-2.5 text-[12px] font-bold text-white hover:bg-slate-800 disabled:opacity-60"><CreditCard className="h-4 w-4" /> Convertir a venta</button>)}
+                                        {puedeEliminarPresupuesto(perfil.rol) && <button type="button" disabled={guardando} onClick={() => eliminarPresupuesto(presupuesto.id)} className="flex items-center gap-2 rounded-xl bg-white px-4 py-2.5 text-[12px] font-bold text-slate-700 shadow-sm hover:bg-slate-50 disabled:opacity-60"><Trash2 className="h-4 w-4" /> Eliminar</button>}
                                     </div>
                                 </article>
                             );

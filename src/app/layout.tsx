@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import "./globals.css";
+import AccesoSistema from "@/components/AccesoSistema";
 
 export const metadata: Metadata = {
     title: "Sistema Clínico Odontológico",
@@ -13,7 +14,7 @@ export default function RootLayout({
 }>) {
     return (
         <html lang="es">
-            <body>{children}</body>
+            <body><AccesoSistema>{children}</AccesoSistema></body>
         </html>
     );
 }

@@ -292,10 +292,10 @@ export async function eliminarDocumentoPacienteSupabase(id: string) {
         .select("*")
         .eq("clinica_id", clinicaId)
         .eq("id", id)
-        .maybeSingle();
+        .single();
 
     if (errorSelect) throw new Error(errorSelect.message);
-    if (!documentoData) return;
+    if (!documentoData) throw new Error("El documento no existe o no tenés permiso para eliminarlo.");
 
     const documento = documentoData as DocumentoPacienteSupabase;
 
@@ -305,11 +305,14 @@ export async function eliminarDocumentoPacienteSupabase(id: string) {
 
     if (errorStorage) throw new Error(errorStorage.message);
 
-    const { error: errorDelete } = await supabase
+    const { data: eliminado, error: errorDelete } = await supabase
         .from("documentos_pacientes")
         .delete()
         .eq("clinica_id", clinicaId)
-        .eq("id", id);
+        .eq("id", id)
+        .select("id")
+        .single();
 
     if (errorDelete) throw new Error(errorDelete.message);
+    if (!eliminado) throw new Error("No se eliminó el documento. Verificá tus permisos.");
 }

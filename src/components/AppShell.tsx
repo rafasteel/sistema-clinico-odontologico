@@ -1,5 +1,7 @@
 "use client";
 
+import { usePerfilSistema } from "@/components/AccesoSistema";
+import { puedeAccederRuta } from "@/lib/permisos";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { FormEvent, ReactNode, useEffect, useMemo, useState } from "react";
@@ -68,7 +70,6 @@ type AppShellProps = {
 type ModuloSistema = {
     nombre: string;
     href: string;
-    roles: RolUsuario[];
     icono: LucideIcon;
     grupo: string;
 };
@@ -77,147 +78,126 @@ const modulos: ModuloSistema[] = [
     {
         nombre: "Inicio",
         href: "/inicio",
-        roles: ["ADMIN", "DOCTOR", "RECEPCION", "CAJA"],
         icono: Home,
         grupo: "Principal",
     },
     {
         nombre: "Calendario",
         href: "/calendario",
-        roles: ["ADMIN", "DOCTOR", "RECEPCION"],
         icono: Calendar,
         grupo: "Principal",
     },
     {
         nombre: "Notificaciones",
         href: "/notificaciones",
-        roles: ["ADMIN", "DOCTOR", "RECEPCION", "CAJA"],
         icono: Bell,
         grupo: "Principal",
     },
     {
         nombre: "Dashboard",
         href: "/dashboard",
-        roles: ["ADMIN", "DOCTOR", "RECEPCION", "CAJA"],
         icono: LayoutDashboard,
         grupo: "Principal",
     },
     {
         nombre: "Agenda Médica",
         href: "/agenda",
-        roles: ["ADMIN", "DOCTOR", "RECEPCION"],
         icono: Calendar,
         grupo: "Clínica",
     },
     {
         nombre: "Pacientes",
         href: "/pacientes",
-        roles: ["ADMIN", "DOCTOR", "RECEPCION"],
         icono: Users,
         grupo: "Clínica",
     },
     {
         nombre: "Presupuestos",
         href: "/presupuestos",
-        roles: ["ADMIN", "DOCTOR", "RECEPCION"],
         icono: FileText,
         grupo: "Clínica",
     },
     {
         nombre: "Doctores y Servicios",
         href: "/doctores-servicios",
-        roles: ["ADMIN", "DOCTOR", "RECEPCION"],
         icono: Stethoscope,
         grupo: "Clínica",
     },
     {
         nombre: "Caja y Venta",
         href: "/caja",
-        roles: ["ADMIN", "CAJA", "RECEPCION"],
         icono: CreditCard,
         grupo: "Finanzas",
     },
     {
         nombre: "Cuentas por Cobrar",
         href: "/cuentas-cobrar",
-        roles: ["ADMIN", "CAJA", "RECEPCION"],
         icono: HandCoins,
         grupo: "Finanzas",
     },
     {
         nombre: "Reporte de Créditos",
         href: "/reporte-creditos",
-        roles: ["ADMIN", "CAJA", "RECEPCION"],
         icono: FileText,
         grupo: "Finanzas",
     },
     {
         nombre: "Cierre de Caja",
         href: "/cierre-caja",
-        roles: ["ADMIN", "CAJA"],
         icono: ReceiptText,
         grupo: "Finanzas",
     },
     {
         nombre: "Control de Gastos",
         href: "/gastos",
-        roles: ["ADMIN", "CAJA"],
         icono: Wallet,
         grupo: "Finanzas",
     },
     {
         nombre: "Reportes Financieros",
         href: "/reportes",
-        roles: ["ADMIN"],
         icono: BarChart3,
         grupo: "Finanzas",
     },
     {
         nombre: "Exportaciones",
         href: "/exportaciones",
-        roles: ["ADMIN"],
         icono: Upload,
         grupo: "Administración",
     },
     {
         nombre: "Respaldo",
         href: "/respaldo",
-        roles: ["ADMIN"],
         icono: Shield,
         grupo: "Administración",
     },
     {
         nombre: "Almacén e Inventario",
         href: "/inventario",
-        roles: ["ADMIN"],
         icono: Package,
         grupo: "Operaciones",
     },
     {
         nombre: "Proveedores",
         href: "/proveedores",
-        roles: ["ADMIN"],
         icono: Truck,
         grupo: "Operaciones",
     },
     {
         nombre: "Administración",
         href: "/administracion",
-        roles: ["ADMIN"],
         icono: Settings,
         grupo: "Administración",
     },
     {
         nombre: "Auditoría",
         href: "/auditoria",
-        roles: ["ADMIN"],
         icono: FileSearch,
         grupo: "Administración",
     },
     {
         nombre: "Configuración General",
         href: "/configuracion",
-        roles: ["ADMIN"],
         icono: Database,
         grupo: "Administración",
     },
@@ -226,7 +206,7 @@ const modulos: ModuloSistema[] = [
 const moduloBusquedaGlobal: ModuloSistema = {
     nombre: "Búsqueda Global",
     href: "/busqueda",
-    roles: ["ADMIN", "DOCTOR", "RECEPCION", "CAJA"],
+
     icono: Search,
     grupo: "Principal",
 };
@@ -251,43 +231,6 @@ function fechaActual() {
 const USUARIO_SESION_KEY = "usuario_sistema_clinico";
 const MENU_COLAPSADO_KEY = "menu_colapsado_sistema_clinico";
 const NOTIFICACIONES_REVISADAS_KEY = "notificaciones_revisadas_sistema_clinico";
-
-function esRolUsuario(valor: unknown): valor is RolUsuario {
-    return (
-        valor === "SUPER_ADMIN" ||
-        valor === "ADMIN" ||
-        valor === "DOCTOR" ||
-        valor === "RECEPCION" ||
-        valor === "CAJA"
-    );
-}
-
-function obtenerUsuarioSesionRapida(): UsuarioSistema | null {
-    if (typeof window === "undefined") return null;
-
-    try {
-        const usuarioGuardado = localStorage.getItem(USUARIO_SESION_KEY);
-        if (!usuarioGuardado) return null;
-
-        const usuarioActual = JSON.parse(usuarioGuardado) as Partial<UsuarioSistema>;
-
-        if (
-            !usuarioActual.usuario ||
-            !usuarioActual.nombre ||
-            !esRolUsuario(usuarioActual.rol)
-        ) {
-            return null;
-        }
-
-        return {
-            usuario: usuarioActual.usuario,
-            nombre: usuarioActual.nombre,
-            rol: usuarioActual.rol,
-        };
-    } catch {
-        return null;
-    }
-}
 
 function obtenerAvisoLicencia(licencia: LicenciaClinica | null) {
     if (!licencia) return null;
@@ -323,11 +266,12 @@ export default function AppShell({
     moduloActivo,
     children,
 }: AppShellProps) {
+    const perfilVerificado = usePerfilSistema();
     const router = useRouter();
     const pathname = usePathname();
 
     const [usuario, setUsuario] = useState<UsuarioSistema | null>(() =>
-        obtenerUsuarioSesionRapida()
+        perfilVerificado
     );
     const [configuracion, setConfiguracion] = useState<ConfiguracionClinica>(() => {
         if (typeof window === "undefined") return CONFIGURACION_PREDETERMINADA;
@@ -337,7 +281,7 @@ export default function AppShell({
     const [cargando, setCargando] = useState(() => {
         if (typeof window === "undefined") return true;
 
-        return !obtenerUsuarioSesionRapida();
+        return !perfilVerificado;
     });
     const [menuMovil, setMenuMovil] = useState(false);
     const [menuColapsado, setMenuColapsado] = useState(() => {
@@ -376,7 +320,7 @@ export default function AppShell({
         let componenteActivo = true;
 
         async function cargarSistema() {
-            const usuarioActual = obtenerUsuarioSesionRapida();
+            const usuarioActual = perfilVerificado;
 
             if (!usuarioActual) {
                 localStorage.removeItem(USUARIO_SESION_KEY);
@@ -393,8 +337,7 @@ export default function AppShell({
                 return;
             }
 
-            // Pintamos el sistema de inmediato usando la sesión local ya validada.
-            // Luego se confirma licencia/configuración con Supabase en segundo plano.
+            // El contenedor monta la página después de verificar el perfil y su licencia.
             setUsuario(usuarioActual);
             setMenuColapsado(localStorage.getItem(MENU_COLAPSADO_KEY) === "true");
             setCargando(false);
@@ -484,11 +427,11 @@ export default function AppShell({
         return () => {
             componenteActivo = false;
         };
-    }, [router]);
+    }, [router, perfilVerificado]);
 
     const modulosPermitidos = useMemo(() => {
         if (!usuario) return [];
-        return modulos.filter((modulo) => modulo.roles.includes(usuario.rol));
+        return modulos.filter((modulo) => puedeAccederRuta(usuario.rol, modulo.href));
     }, [usuario]);
 
     const grupos = useMemo(() => {
@@ -803,13 +746,13 @@ export default function AppShell({
                             )}
                         </Link>
 
-                        <Link
+                        {puedeAccederRuta(usuario.rol, "/pacientes") && <Link
                             href="/pacientes"
                             className="flex shrink-0 items-center gap-2 rounded-xl bg-gradient-to-br from-teal-600 to-cyan-600 px-4 py-2 text-[12px] font-semibold text-white shadow-[0_4px_14px_rgba(13,148,136,0.35)] hover:opacity-90"
                         >
                             <Plus className="h-3.5 w-3.5" />
                             Nuevo paciente
-                        </Link>
+                        </Link>}
                     </header>
 
                     <main className="flex-1 space-y-4 overflow-y-auto pb-2">

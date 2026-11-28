@@ -233,11 +233,14 @@ export async function anularOrdenEstudioSupabase(id: string) {
     const supabase = crearClienteSupabase();
     const { clinicaId } = await obtenerContextoClinica();
 
-    const { error } = await supabase
+    const { data, error } = await supabase
         .from("ordenes_estudio")
         .update({ estado: "Anulada" })
         .eq("clinica_id", clinicaId)
-        .eq("id", id);
+        .eq("id", id)
+        .select("id")
+        .single();
 
     if (error) throw new Error(error.message);
+    if (!data) throw new Error("No se anuló la orden. Actualizá la lista y verificá tus permisos.");
 }

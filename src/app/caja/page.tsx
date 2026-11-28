@@ -29,8 +29,8 @@ import {
 } from "@/lib/configuracionClinica";
 import { obtenerConfiguracionClinicaSupabase } from "@/lib/supabase/configuracionClinica";
 import {
-    listarCitasSupabase,
-    type CitaSupabase,
+    listarCitasCobroSupabase,
+    type CitaCobroSupabase,
     type EstadoCitaSupabase,
 } from "@/lib/supabase/citas";
 import {
@@ -257,7 +257,7 @@ function colorEstadoCuenta(estado: EstadoCuentaCobrarSupabase) {
     return "bg-slate-100 text-slate-500";
 }
 
-function convertirCita(cita: CitaSupabase): Cita {
+function convertirCita(cita: CitaCobroSupabase): Cita {
     return {
         id: cita.id,
         pacienteId: cita.paciente_id || "",
@@ -271,7 +271,7 @@ function convertirCita(cita: CitaSupabase): Cita {
         hora: horaCorta(cita.hora),
         recurrencia: cita.recurrencia || "No repetir",
         estado: cita.estado || "Programada",
-        observaciones: cita.observaciones || "",
+        observaciones: "",
         creadaEn: cita.creado_en || "",
     };
 }
@@ -405,7 +405,7 @@ export default function CajaPage() {
                 cuentasSupabase,
                 productosSupabase,
             ] = await Promise.all([
-                listarCitasSupabase(),
+                listarCitasCobroSupabase(),
                 listarVentasSupabase(),
                 listarCuentasCobrarSupabase(),
                 listarProductosActivosVentaSupabase(),

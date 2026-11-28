@@ -1,9 +1,11 @@
 "use client";
 
+import { usePerfilSistema } from "@/components/AccesoSistema";
+import { consultarSegunRol, puedeAccederRuta } from "@/lib/permisos";
 import { resumirVentas } from "@/lib/resumenFinanciero";
 
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
     Activity,
     AlertTriangle,
@@ -568,6 +570,7 @@ function convertirProveedor(proveedor: ProveedorSupabase): Proveedor {
 }
 
 export default function BusquedaGlobalPage() {
+    const perfil = usePerfilSistema();
     const [configuracion, setConfiguracion] = useState<ConfiguracionClinica>(
         CONFIGURACION_PREDETERMINADA
     );
@@ -591,7 +594,7 @@ export default function BusquedaGlobalPage() {
     const [cargando, setCargando] = useState(true);
     const [error, setError] = useState("");
 
-    async function cargarDatos() {
+    const cargarDatos = useCallback(async () => {
         setCargando(true);
         setError("");
 
@@ -623,14 +626,14 @@ export default function BusquedaGlobalPage() {
                 presupuestosSupabase,
                 documentosSupabase,
             ] = await Promise.all([
-                listarPacientesSupabase(),
-                listarCitasSupabase(),
+                consultarSegunRol(perfil.rol, "pacientes", () => listarPacientesSupabase()),
+                consultarSegunRol(perfil.rol, "citas", () => listarCitasSupabase()),
                 listarVentasSupabase(),
                 listarCuentasCobrarSupabase(),
-                listarDoctoresSupabase(),
-                listarServiciosSupabase(),
-                listarProductosInventarioSupabase(),
-                listarProveedoresSupabase(),
+                consultarSegunRol(perfil.rol, "doctores", () => listarDoctoresSupabase()),
+                consultarSegunRol(perfil.rol, "servicios", () => listarServiciosSupabase()),
+                consultarSegunRol(perfil.rol, "productos", () => listarProductosInventarioSupabase()),
+                consultarSegunRol(perfil.rol, "proveedores", () => listarProveedoresSupabase()),
                 listarPresupuestosSupabase(),
                 listarDocumentosSupabase(),
             ]);
@@ -756,11 +759,12 @@ export default function BusquedaGlobalPage() {
         } finally {
             setCargando(false);
         }
-    }
+    }, [perfil.rol]);
 
     useEffect(() => {
-        cargarDatos();
-    }, []);
+        const tarea = setTimeout(() => { void cargarDatos(); }, 0);
+        return () => clearTimeout(tarea);
+    }, [cargarDatos]);
 
     const resultados = useMemo<ResultadoBusqueda[]>(() => {
         const resultadosPacientes: ResultadoBusqueda[] = pacientes.map((paciente) => ({
@@ -956,7 +960,7 @@ export default function BusquedaGlobalPage() {
             ...resultadosProveedores,
             ...resultadosPresupuestos,
             ...resultadosDocumentos,
-        ].sort((a, b) => b.fecha.localeCompare(a.fecha));
+        ].filter(resultado => puedeAccederRuta(perfil.rol, resultado.href)).sort((a, b) => b.fecha.localeCompare(a.fecha));
     }, [
         pacientes,
         citas,
@@ -971,7 +975,7 @@ export default function BusquedaGlobalPage() {
         proveedores,
         presupuestos,
         documentos,
-        configuracion.simboloMoneda,
+        configuracion.simboloMoneda, perfil.rol,
     ]);
 
     const resultadosFiltrados = useMemo(() => {

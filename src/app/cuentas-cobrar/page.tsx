@@ -1,5 +1,7 @@
 "use client";
 
+import { usePerfilSistema } from "@/components/AccesoSistema";
+import { puedeAccederRuta } from "@/lib/permisos";
 import Link from "next/link";
 import { FormEvent, useEffect, useMemo, useState } from "react";
 import {
@@ -236,6 +238,7 @@ function convertirCuenta(
 }
 
 export default function CuentasCobrarPage() {
+    const perfil = usePerfilSistema();
     const [configuracion, setConfiguracion] = useState<ConfiguracionClinica>(
         CONFIGURACION_PREDETERMINADA
     );
@@ -912,7 +915,7 @@ export default function CuentasCobrarPage() {
                                                         </p>
 
                                                         <div className="mt-3 flex flex-wrap gap-2">
-                                                            {cuenta.pacienteId && (
+                                                            {cuenta.pacienteId && puedeAccederRuta(perfil.rol, "/pacientes") && (
                                                                 <Link
                                                                     href={`/pacientes/${cuenta.pacienteId}`}
                                                                     className="flex items-center gap-1 rounded-full bg-teal-50 px-3 py-1 text-[11px] font-black text-teal-700 hover:bg-teal-100"
@@ -922,7 +925,7 @@ export default function CuentasCobrarPage() {
                                                                 </Link>
                                                             )}
 
-                                                            {cuenta.pacienteId && (
+                                                            {cuenta.pacienteId && puedeAccederRuta(perfil.rol, "/pacientes") && (
                                                                 <Link
                                                                     href={`/estado-cuenta/${cuenta.pacienteId}`}
                                                                     className="flex items-center gap-1 rounded-full bg-amber-50 px-3 py-1 text-[11px] font-black text-amber-700 hover:bg-amber-100"

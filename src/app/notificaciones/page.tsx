@@ -1,7 +1,9 @@
 "use client";
 
+import { usePerfilSistema } from "@/components/AccesoSistema";
+import { consultarSegunRol, puedeAccederRuta } from "@/lib/permisos";
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
     AlertTriangle,
     Bell,
@@ -514,6 +516,7 @@ function generarNotificacionesSupabase(datos: {
 }
 
 export default function NotificacionesPage() {
+    const perfil = usePerfilSistema();
     const [notificaciones, setNotificaciones] = useState<NotificacionInterna[]>([]);
     const [revisadas, setRevisadas] = useState<string[]>([]);
 
@@ -525,7 +528,7 @@ export default function NotificacionesPage() {
     const [cargando, setCargando] = useState(true);
     const [error, setError] = useState("");
 
-    async function cargarNotificaciones() {
+    const cargarNotificaciones = useCallback(async () => {
         setCargando(true);
         setError("");
 
@@ -543,12 +546,12 @@ export default function NotificacionesPage() {
                 gastos,
                 cierres,
             ] = await Promise.all([
-                listarCitasSupabase(hoy, enTresDias),
+                consultarSegunRol(perfil.rol, "citas", () => listarCitasSupabase(hoy, enTresDias)),
                 listarCuentasCobrarSupabase(),
-                listarCuentasPagarSupabase(),
-                listarProductosInventarioSupabase(),
-                listarGastosSupabase(mesActualLocal()),
-                listarCierresCajaSupabase(),
+                consultarSegunRol(perfil.rol, "cuentasPagar", () => listarCuentasPagarSupabase()),
+                consultarSegunRol(perfil.rol, "productos", () => listarProductosInventarioSupabase()),
+                consultarSegunRol(perfil.rol, "gastos", () => listarGastosSupabase(mesActualLocal())),
+                consultarSegunRol(perfil.rol, "cierres", () => listarCierresCajaSupabase()),
             ]);
 
             const cuentasConSaldo = cuentasCobrar.filter(
@@ -582,7 +585,7 @@ export default function NotificacionesPage() {
                     gastos,
                     cierres,
                     abonosPorCuenta,
-                })
+                }).filter(n => puedeAccederRuta(perfil.rol, n.href))
             );
         } catch (errorActual) {
             const mensaje =
@@ -595,11 +598,12 @@ export default function NotificacionesPage() {
         } finally {
             setCargando(false);
         }
-    }
+    }, [perfil.rol]);
 
     useEffect(() => {
-        cargarNotificaciones();
-    }, []);
+        const tarea = setTimeout(() => { void cargarNotificaciones(); }, 0);
+        return () => clearTimeout(tarea);
+    }, [cargarNotificaciones]);
 
     function marcarRevisada(id: string) {
         const nuevaLista = revisadas.includes(id) ? revisadas : [id, ...revisadas];
