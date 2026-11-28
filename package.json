@@ -8,6 +8,8 @@
     "start": "next start",
     "lint": "eslint",
     "test:seguridad": "node --test tests/seguridad-api.test.mjs",
+    "test:respaldo": "node --test tests/respaldo.test.mjs",
+    "respaldo:ensayar": "node scripts/ensayar-restauracion.mjs",
     "test:integridad": "node --test tests/integridad-db.test.mjs tests/operaciones.test.mjs tests/resumen-financiero.test.mjs tests/permisos-agenda.test.mjs"
   },
   "dependencies": {

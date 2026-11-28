@@ -1,31 +1,9 @@
 import { crearClienteSupabase } from "@/lib/supabase/client";
 import { obtenerPerfilActual } from "@/lib/supabase/perfil";
-
-export type TablaRespaldoSupabase = {
-    tabla: string;
-    nombre: string;
-    modulo: string;
-    descripcion: string;
-};
-
-export type ItemRespaldoSupabase = TablaRespaldoSupabase & {
-    datos: unknown[];
-    registros: number;
-    error?: string;
-};
-
-export type RespaldoSistemaSupabase = {
-    tipo: "SISTEMA_CLINICO_RESPALDO_SUPABASE";
-    version: string;
-    generadoEn: string;
-    generadoPor: string;
-    generadoPorId: string;
-    clinicaId: string;
-    clinica: string;
-    totalModulos: number;
-    totalRegistros: number;
-    items: ItemRespaldoSupabase[];
-};
+import { tablasRespaldoSupabase } from "@/lib/respaldo/catalogo";
+import { VERSION_RESPALDO, MAX_BYTES_RESPALDO, codificarBase64, rutaArchivoValida, sha256, sellarRespaldo, validarArchivoRespaldoSupabase, type ArchivoRespaldo, type ItemRespaldoSupabase, type RespaldoSistemaSupabase, type FilaRespaldo } from "@/lib/respaldo/formato";
+export { tablasRespaldoSupabase, validarArchivoRespaldoSupabase };
+export type { ItemRespaldoSupabase, RespaldoSistemaSupabase };
 
 export type HistorialRespaldoSupabase = {
     id: string;
@@ -42,340 +20,82 @@ export type HistorialRespaldoSupabase = {
     creado_en: string;
 };
 
-export type ResumenRespaldoSupabase = {
-    respaldo: RespaldoSistemaSupabase;
-    historial: HistorialRespaldoSupabase[];
-    errores: string[];
-};
-
-export const tablasRespaldoSupabase: TablaRespaldoSupabase[] = [
-    {
-        tabla: "clinicas",
-        nombre: "Clínica",
-        modulo: "Sistema",
-        descripcion: "Datos principales de la clínica.",
-    },
-    {
-        tabla: "configuraciones_clinicas",
-        nombre: "Configuración de clínica",
-        modulo: "Configuración",
-        descripcion: "Datos generales, moneda, mensajes y parámetros.",
-    },
-    {
-        tabla: "pos_clinica",
-        nombre: "POS de clínica",
-        modulo: "Configuración",
-        descripcion: "Terminales POS y comisiones.",
-    },
-    {
-        tabla: "usuarios_perfiles",
-        nombre: "Usuarios y perfiles",
-        modulo: "Administración",
-        descripcion: "Usuarios, roles, estado y relación con Supabase Auth.",
-    },
-    {
-        tabla: "pacientes",
-        nombre: "Pacientes",
-        modulo: "Pacientes",
-        descripcion: "Directorio clínico, alertas médicas y datos generales.",
-    },
-    {
-        tabla: "doctores",
-        nombre: "Doctores",
-        modulo: "Doctores y Servicios",
-        descripcion: "Profesionales disponibles para agenda.",
-    },
-    {
-        tabla: "servicios",
-        nombre: "Servicios",
-        modulo: "Doctores y Servicios",
-        descripcion: "Catálogo de tratamientos, duración y precios.",
-    },
-    {
-        tabla: "citas",
-        nombre: "Agenda médica",
-        modulo: "Agenda",
-        descripcion: "Citas, estados, doctores, pacientes y servicios.",
-    },
-    {
-        tabla: "notas_clinicas",
-        nombre: "Notas clínicas",
-        modulo: "Perfil del paciente",
-        descripcion: "Notas, diagnósticos y procedimientos clínicos.",
-    },
-    {
-        tabla: "tratamientos",
-        nombre: "Tratamientos",
-        modulo: "Perfil del paciente",
-        descripcion: "Planes de tratamiento y estados.",
-    },
-    {
-        tabla: "recetas",
-        nombre: "Recetas",
-        modulo: "Perfil del paciente",
-        descripcion: "Medicamentos e indicaciones.",
-    },
-    {
-        tabla: "odontogramas",
-        nombre: "Odontogramas",
-        modulo: "Odontograma",
-        descripcion: "Encabezado de odontograma por paciente.",
-    },
-    {
-        tabla: "odontograma_piezas",
-        nombre: "Piezas del odontograma",
-        modulo: "Odontograma",
-        descripcion: "Estado dental por pieza y cara.",
-    },
-    {
-        tabla: "odontograma_historial",
-        nombre: "Historial de odontograma",
-        modulo: "Odontograma",
-        descripcion: "Cambios registrados del odontograma.",
-    },
-    {
-        tabla: "presupuestos",
-        nombre: "Presupuestos",
-        modulo: "Presupuestos",
-        descripcion: "Cotizaciones y estados por paciente.",
-    },
-    {
-        tabla: "presupuesto_items",
-        nombre: "Items de presupuestos",
-        modulo: "Presupuestos",
-        descripcion: "Tratamientos incluidos en presupuestos.",
-    },
-    {
-        tabla: "ventas",
-        nombre: "Ventas",
-        modulo: "Caja",
-        descripcion: "Cobros, recibos, créditos, productos y abonos.",
-    },
-    {
-        tabla: "cuentas_cobrar",
-        nombre: "Cuentas por cobrar",
-        modulo: "Caja",
-        descripcion: "Créditos pendientes de pacientes o clientes.",
-    },
-    {
-        tabla: "abonos_cuentas_cobrar",
-        nombre: "Abonos por cobrar",
-        modulo: "Caja",
-        descripcion: "Pagos realizados a cuentas por cobrar.",
-    },
-    {
-        tabla: "gastos",
-        nombre: "Gastos",
-        modulo: "Control de Gastos",
-        descripcion: "Gastos activos, anulados y pagos a proveedores.",
-    },
-    {
-        tabla: "cierres_caja",
-        nombre: "Cierres de caja",
-        modulo: "Cierre de Caja",
-        descripcion: "Cuadres diarios de caja.",
-    },
-    {
-        tabla: "productos_inventario",
-        nombre: "Inventario",
-        modulo: "Inventario",
-        descripcion: "Productos, stock, costos, precios y vencimientos.",
-    },
-    {
-        tabla: "movimientos_inventario",
-        nombre: "Movimientos de inventario",
-        modulo: "Inventario",
-        descripcion: "Entradas, salidas, ajustes, pérdidas y uso clínico.",
-    },
-    {
-        tabla: "proveedores",
-        nombre: "Proveedores",
-        modulo: "Proveedores",
-        descripcion: "Directorio comercial de proveedores.",
-    },
-    {
-        tabla: "compras_proveedores",
-        nombre: "Compras a proveedores",
-        modulo: "Proveedores",
-        descripcion: "Compras, pagos, créditos y relación con inventario.",
-    },
-    {
-        tabla: "cuentas_pagar",
-        nombre: "Cuentas por pagar",
-        modulo: "Proveedores",
-        descripcion: "Deudas pendientes con proveedores.",
-    },
-    {
-        tabla: "abonos_cuentas_pagar",
-        nombre: "Abonos por pagar",
-        modulo: "Proveedores",
-        descripcion: "Pagos realizados a proveedores.",
-    },
-    {
-        tabla: "documentos_pacientes",
-        nombre: "Documentos de pacientes",
-        modulo: "Documentos",
-        descripcion: "Metadatos de archivos guardados en Supabase Storage.",
-    },
-    {
-        tabla: "ordenes_estudio",
-        nombre: "Órdenes de estudio",
-        modulo: "Órdenes de estudio",
-        descripcion: "Órdenes emitidas para estudios odontológicos.",
-    },
-    {
-        tabla: "auditoria",
-        nombre: "Auditoría",
-        modulo: "Auditoría",
-        descripcion: "Eventos reales de auditoría.",
-    },
-    {
-        tabla: "respaldos_historial",
-        nombre: "Historial de respaldos",
-        modulo: "Respaldo",
-        descripcion: "Historial de respaldos generados.",
-    },
-];
-
-function texto(valor: unknown, respaldo = "") {
-    const convertido = String(valor ?? "").trim();
-
-    return convertido || respaldo;
-}
-
+type Manifiesto = { id: string; clinicaId: string; generadoPor: string; generadoPorId: string; capturadoEn: string; totalFilas: number; tablas: { tabla: string; registros: number }[] };
+type FilaPagina = { orden: number; tabla: string; datos: FilaRespaldo };
 async function obtenerContextoClinica() {
     const { perfil, error } = await obtenerPerfilActual();
-
-    if (error || !perfil) {
-        throw new Error("No se encontró el perfil activo del usuario.");
-    }
-
-    if (!perfil.clinica_id && perfil.rol !== "SUPER_ADMIN") {
-        throw new Error("Este usuario no tiene clínica asignada.");
-    }
-
-    return {
-        perfil,
-        clinicaId: perfil.clinica_id || null,
-        esSuperAdmin: perfil.rol === "SUPER_ADMIN",
-    };
+    if (error || !perfil || perfil.estado !== "Activo" || perfil.rol !== "ADMIN" || !perfil.clinica_id) throw new Error("Solo ADMIN activo puede generar respaldos de su clínica.");
+    return { perfil, clinicaId: perfil.clinica_id };
 }
-
-async function consultarTabla(tabla: TablaRespaldoSupabase, clinicaId: string | null) {
-    const supabase = crearClienteSupabase();
-
+function texto(valor: unknown, respaldo = "") { return String(valor ?? "").trim() || respaldo; }
+async function gestionar<T>(accion: string, solicitud: string, cursor = 0): Promise<T> {
+    const { data, error } = await crearClienteSupabase().rpc("gestionar_respaldo_clinica", { p_accion: accion, p_solicitud: solicitud, p_cursor: cursor });
+    if (error) throw new Error(error.message);
+    if (data == null) throw new Error("No se recibió la respuesta del respaldo.");
+    return data as T;
+}
+export function tamanoBytesObjeto(objeto: unknown) { return new Blob([JSON.stringify(objeto)]).size; }
+export function nombreArchivoRespaldoSupabase() { return `respaldo-clinica-${new Date().toISOString().replace(/[:.]/g, "-")}.json`; }
+export async function obtenerEstadoRespaldoSupabase() {
+    await obtenerContextoClinica();
+    const conteos = await gestionar<{ tabla: string; registros: number }[]>("estado", crypto.randomUUID());
+    return tablasRespaldoSupabase.map(t => ({ ...t, datos: [], registros: conteos.find(c => c.tabla === t.tabla)?.registros ?? 0 }));
+}
+export async function crearRespaldoSupabase(clinicaNombre = "Clínica", progreso?: (mensaje: string) => void) {
+    const { clinicaId } = await obtenerContextoClinica();
+    const solicitud = crypto.randomUUID();
     try {
-        let consulta = supabase.from(tabla.tabla).select("*");
-
-        if (clinicaId) {
-            consulta = consulta.eq("clinica_id", clinicaId);
+        progreso?.("Preparando instantánea de la clínica…");
+        const manifiesto = await gestionar<Manifiesto>("preparar", solicitud);
+        if (manifiesto.clinicaId !== clinicaId || manifiesto.id !== solicitud || !Number.isSafeInteger(manifiesto.totalFilas) || manifiesto.totalFilas < 1) throw new Error("Instantánea inválida.");
+        const items: ItemRespaldoSupabase[] = tablasRespaldoSupabase.map(t => ({ ...t, datos: [], registros: 0 }));
+        const porTabla = new Map(items.map(i => [i.tabla, i]));
+        const objetos: FilaRespaldo[] = []; let cursor = 0; let bytesEstimados = 0;
+        while (cursor < manifiesto.totalFilas) {
+            const pagina = await gestionar<FilaPagina[]>("pagina", solicitud, cursor);
+            if (!Array.isArray(pagina) || pagina.length === 0) throw new Error("El respaldo se interrumpió antes de completar todas las filas.");
+            for (const fila of pagina) {
+                if (fila.orden !== cursor + 1) throw new Error("La paginación del respaldo está incompleta o duplicada.");
+                cursor = fila.orden;
+                bytesEstimados += new TextEncoder().encode(JSON.stringify(fila.datos)).length;
+                if (bytesEstimados > MAX_BYTES_RESPALDO) throw new Error("El respaldo supera 100 MB. Usá el procedimiento de recuperación del proyecto.");
+                if (fila.tabla === "storage.objects") objetos.push(fila.datos);
+                else { const item = porTabla.get(fila.tabla); if (!item) throw new Error("Se recibió una tabla desconocida."); item.datos.push(fila.datos); item.registros++; }
+            }
+            progreso?.(`Copiando registros: ${cursor} de ${manifiesto.totalFilas}`);
         }
-
-        const { data, error } = await consulta.limit(20000);
-
-        if (error) {
-            return {
-                ...tabla,
-                datos: [] as unknown[],
-                registros: 0,
-                error: error.message,
-            };
+        if (cursor !== manifiesto.totalFilas || manifiesto.tablas.length !== items.length + 1) throw new Error("El total de filas no coincide con la instantánea.");
+        const conteos = new Map(manifiesto.tablas.map(t => [t.tabla, t.registros]));
+        if (items.some(i => conteos.get(i.tabla) !== i.registros) || conteos.get("storage.objects") !== objetos.length) throw new Error("Faltan filas del respaldo.");
+        const archivos: ArchivoRespaldo[] = [];
+        for (const objeto of objetos) {
+            const ruta = String(objeto.name || "");
+            if (objeto.bucket_id !== "documentos-pacientes" || !rutaArchivoValida(ruta, clinicaId)) throw new Error("Ruta de documento inválida.");
+            const { data, error } = await crearClienteSupabase().storage.from("documentos-pacientes").download(ruta);
+            if (error || !data) throw new Error(`No se pudo respaldar el documento ${ruta}. No se generó un respaldo completo.`);
+            const metadata = objeto.metadata as { size?: number } | null;
+            if (metadata?.size != null && Number(metadata.size) !== data.size) throw new Error("Un archivo cambió después de la instantánea. Generá otro respaldo.");
+            bytesEstimados += Math.ceil(data.size / 3) * 4;
+            if (bytesEstimados > MAX_BYTES_RESPALDO) throw new Error("Los documentos superan el límite de 100 MB. Usá el procedimiento de recuperación del proyecto.");
+            const bytes = new Uint8Array(await data.arrayBuffer());
+            archivos.push({ bucket: "documentos-pacientes", ruta, bytes: bytes.length, mime: data.type || "application/octet-stream", sha256: await sha256(bytes), base64: codificarBase64(bytes) });
+            progreso?.(`Copiando documentos: ${archivos.length} de ${objetos.length}`);
         }
-
-        return {
-            ...tabla,
-            datos: data || [],
-            registros: (data || []).length,
-        };
-    } catch (errorActual) {
-        return {
-            ...tabla,
-            datos: [] as unknown[],
-            registros: 0,
-            error:
-                errorActual instanceof Error
-                    ? errorActual.message
-                    : "Error desconocido al consultar la tabla.",
-        };
+        const respaldo = await sellarRespaldo({ tipo: "SISTEMA_CLINICO_RESPALDO_SUPABASE", version: VERSION_RESPALDO, completo: true,
+            generadoEn: manifiesto.capturadoEn, generadoPor: manifiesto.generadoPor, generadoPorId: manifiesto.generadoPorId, clinicaId, clinica: clinicaNombre,
+            totalModulos: items.filter(i => i.registros > 0).length, totalRegistros: items.reduce((s, i) => s + i.registros, 0), items, archivos,
+            auth: { incluido: false, recuperacion: "Recuperar Auth desde el respaldo del proyecto o reactivar identidades con el procedimiento documentado. No contiene contraseñas ni sesiones." } });
+        const validacion = await validarArchivoRespaldoSupabase(respaldo);
+        if (!validacion.valido) throw new Error(validacion.mensaje);
+        return { respaldo, historial: await listarHistorialRespaldosSupabase(), errores: [] as string[] };
+    } finally {
+        try { await gestionar("liberar", solicitud); } catch { /* Si se perdió la red, vence en una hora y se depura al preparar otro respaldo. */ }
     }
 }
-
-export function tamanoBytesObjeto(objeto: unknown) {
-    return new Blob([JSON.stringify(objeto)]).size;
-}
-
-export function nombreArchivoRespaldoSupabase() {
-    const fecha = new Date();
-    const year = fecha.getFullYear();
-    const month = String(fecha.getMonth() + 1).padStart(2, "0");
-    const day = String(fecha.getDate()).padStart(2, "0");
-    const hour = String(fecha.getHours()).padStart(2, "0");
-    const minute = String(fecha.getMinutes()).padStart(2, "0");
-
-    return `respaldo-supabase-sistema-clinico-${year}-${month}-${day}-${hour}${minute}.json`;
-}
-
-export async function crearRespaldoSupabase(
-    clinicaNombre = "Clínica no especificada"
-): Promise<ResumenRespaldoSupabase> {
-    const { perfil, clinicaId, esSuperAdmin } = await obtenerContextoClinica();
-
-    const tablas = esSuperAdmin
-        ? tablasRespaldoSupabase
-        : tablasRespaldoSupabase.filter((tabla) => tabla.tabla !== "clinicas");
-
-    const items = await Promise.all(
-        tablas.map((tabla) => consultarTabla(tabla, clinicaId))
-    );
-
-    const respaldo: RespaldoSistemaSupabase = {
-        tipo: "SISTEMA_CLINICO_RESPALDO_SUPABASE",
-        version: "2.0-supabase",
-        generadoEn: new Date().toISOString(),
-        generadoPor: texto(perfil.nombre, "Usuario no identificado"),
-        generadoPorId: perfil.id,
-        clinicaId: clinicaId || "",
-        clinica: clinicaNombre,
-        totalModulos: items.filter((item) => item.registros > 0).length,
-        totalRegistros: items.reduce((total, item) => total + item.registros, 0),
-        items,
-    };
-
-    const historial = await listarHistorialRespaldosSupabase();
-
-    return {
-        respaldo,
-        historial,
-        errores: items
-            .map((item) =>
-                "error" in item && item.error
-                    ? `${item.nombre}: ${item.error}`
-                    : ""
-            )
-            .filter(Boolean),
-    };
-}
-
-export async function listarHistorialRespaldosSupabase() {
-    const supabase = crearClienteSupabase();
-    const { clinicaId, esSuperAdmin } = await obtenerContextoClinica();
-
-    let consulta = supabase
-        .from("respaldos_historial")
-        .select("*")
-        .order("creado_en", { ascending: false })
-        .limit(25);
-
-    if (clinicaId && !esSuperAdmin) {
-        consulta = consulta.eq("clinica_id", clinicaId);
-    }
-
-    const { data, error } = await consulta;
-
-    if (error) {
-        return [] as HistorialRespaldoSupabase[];
-    }
-
+export async function listarHistorialRespaldosSupabase(): Promise<HistorialRespaldoSupabase[]> {
+    const { clinicaId } = await obtenerContextoClinica();
+    const { data, error } = await crearClienteSupabase().from("respaldos_historial").select("*").eq("clinica_id", clinicaId).order("creado_en", { ascending: false }).limit(25);
+    if (error) throw new Error(error.message);
     return (data || []) as HistorialRespaldoSupabase[];
 }
 
@@ -404,7 +124,7 @@ export async function registrarHistorialRespaldoSupabase({
             generado_por: perfil.id,
             usuario_nombre: texto(perfil.nombre, "Usuario no identificado"),
             tipo: "JSON",
-            version: "2.0-supabase",
+            version: VERSION_RESPALDO,
             nombre_archivo: nombreArchivo,
             total_modulos: totalModulos,
             total_registros: totalRegistros,
@@ -419,35 +139,4 @@ export async function registrarHistorialRespaldoSupabase({
     }
 
     return data as HistorialRespaldoSupabase;
-}
-
-export function validarArchivoRespaldoSupabase(datos: unknown) {
-    const respaldo = datos as Partial<RespaldoSistemaSupabase> | null;
-
-    if (!respaldo || typeof respaldo !== "object") {
-        return {
-            valido: false,
-            mensaje: "El archivo no contiene un objeto JSON válido.",
-        };
-    }
-
-    if (respaldo.tipo !== "SISTEMA_CLINICO_RESPALDO_SUPABASE") {
-        return {
-            valido: false,
-            mensaje: "El archivo no corresponde a un respaldo Supabase del Sistema Clínico.",
-        };
-    }
-
-    if (!Array.isArray(respaldo.items)) {
-        return {
-            valido: false,
-            mensaje: "El respaldo no contiene la lista de módulos respaldados.",
-        };
-    }
-
-    return {
-        valido: true,
-        mensaje: "Respaldo válido.",
-        respaldo: respaldo as RespaldoSistemaSupabase,
-    };
 }

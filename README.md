@@ -52,3 +52,10 @@ npm run test:integridad
 La [fase 3 de coherencia financiera](docs/auditoria-fase-3.md) incorpora reversión de abonos, separación de ventas y cobros, cierres calculados por el servidor y reapertura administrativa con historial.
 
 La [fase 4 de funcionalidad por rol y agenda](docs/auditoria-fase-4.md) alinea rutas, acciones y consultas con cada perfil, permite a Caja consultar las citas de cobro y protege las recurrencias y los horarios de la agenda.
+
+La [fase 5 de respaldo y rendimiento](docs/auditoria-fase-5.md) añade copias paginadas desde una instantánea, documentos de Storage, verificación de integridad y consolidación de políticas. Consultar la [guía de recuperación y Auth](docs/recuperacion-respaldos.md).
+
+```bash
+npm run test:respaldo
+npm run respaldo:ensayar -- "C:\copias\respaldo.json"
+```

@@ -17,6 +17,8 @@ before(async () => {
     await db.exec(sql("../supabase/migrations/20261124011213_fase_3_validacion_solicitud.sql"));
     await db.exec(sql("../supabase/migrations/20261128191055_fase_4_roles_agenda.sql"));
     await db.exec(sql("../supabase/migrations/20261128191813_fase_4_identidad_horarios.sql"));
+    await db.exec(sql("../supabase/migrations/20261128193554_fase_5_respaldo_rendimiento.sql"));
+    await db.exec(sql("../supabase/migrations/20261128193724_fase_5_indices_copias.sql"));
 });
 after(async () => { await db?.close(); });
 beforeEach(async () => {
@@ -44,6 +46,65 @@ async function cita(datos = {}) {
     }
     return {paciente_id:f.paciente,doctor_id:f.doctor,servicio_id:f.servicio,fecha:"2028-01-31",hora:"09:00",duracion_minutos:30,costo:100,...datos};
 }
+
+async function respaldo(accion, id, cursor=0) {
+    await db.exec("savepoint respaldo");
+    try { const r=(await db.query("select public.gestionar_respaldo_clinica($1,$2,$3) as r",[accion,id,cursor])).rows[0].r; await db.exec("release savepoint respaldo"); return r; }
+    catch(e) { await db.exec("rollback to savepoint respaldo; release savepoint respaldo"); throw e; }
+}
+test("Fase 5: copia fija y paginada conserva más de mil filas y excluye otra clínica",async()=>{
+    await adminQuery("insert into pacientes(clinica_id,nombre) select $1,'Paciente '||i from generate_series(1,1205) i",[f.clinica]);
+    const id=randomUUID();const meta=await respaldo("preparar",id);assert.equal(meta.tablas.find(t=>t.tabla==='pacientes').registros,1206);
+    await adminQuery("insert into pacientes(clinica_id,nombre) values($1,'Después de la instantánea')",[f.clinica]);
+    const filas=[];let cursor=0;
+    while(cursor<meta.totalFilas){ const pagina=await respaldo("pagina",id,cursor);assert.ok(pagina.length>0&&pagina.length<=500);filas.push(...pagina);cursor=pagina.at(-1).orden; }
+    assert.equal(filas.length,meta.totalFilas);assert.equal(new Set(filas.map(r=>r.orden)).size,filas.length);
+    assert.equal(filas.filter(r=>r.tabla==='pacientes').length,1206);
+    assert.ok(filas.every(r=>r.tabla==='clinicas'?r.datos.id===f.clinica:r.datos.clinica_id===f.clinica));
+    await respaldo("liberar",id);assert.equal(await count("clinica_privada.respaldo_filas"),0);
+});
+test("Fase 5: consultar el estado no crea copias temporales",async()=>{
+    const estado=await respaldo("estado",randomUUID());assert.equal(estado.length,34);assert.equal(estado.find(t=>t.tabla==='pacientes').registros,1);
+    assert.equal(await count("clinica_privada.respaldo_sesiones"),0);
+});
+test("Fase 5: reintentar la preparación usa la misma instantánea",async()=>{
+    const id=randomUUID();assert.deepEqual(await respaldo("preparar",id),await respaldo("preparar",id));assert.equal(await count("clinica_privada.respaldo_sesiones"),1);
+});
+for(const rol of ['DOCTOR','RECEPCION','CAJA']) test(`Fase 5: ${rol} no puede exportar ni leer copias`,async()=>{
+    const id=randomUUID();await respaldo("preparar",id);await adminQuery("update usuarios_perfiles set rol=$1 where id=$2",[rol,f.perfil]);
+    await assert.rejects(respaldo("preparar",randomUUID()),{code:"42501"});await assert.rejects(respaldo("pagina",id),{code:"42501"});
+});
+test("Fase 5: una copia vencida no se descarga y se depura al preparar otra",async()=>{
+    const id=randomUUID();await respaldo("preparar",id);await adminQuery("update clinica_privada.respaldo_sesiones set vence_en='2000-01-01' where id=$1",[id]);
+    await assert.rejects(respaldo("pagina",id),{code:"PT409"});await respaldo("preparar",randomUUID());assert.equal(await count("clinica_privada.respaldo_sesiones"),1);
+});
+test("Fase 5: otro administrador de la misma clínica no lee la copia ajena",async()=>{
+    const id=randomUUID(),otro=randomUUID();await respaldo("preparar",id);
+    await adminQuery("insert into auth.users(id,email) values($1,'otro@example.invalid')",[otro]);
+    await adminQuery("insert into usuarios_perfiles(auth_user_id,clinica_id,nombre,usuario,correo,rol) values($1,$2,'Otro','otro','otro@example.invalid','ADMIN')",[otro,f.clinica]);
+    await db.query("select set_config('request.jwt.claim.sub',$1,true)",[otro]);
+    await assert.rejects(respaldo("pagina",id),{code:"42501"});await assert.rejects(respaldo("liberar",id),{code:"42501"});
+});
+test("Fase 5: mover el perfil a otra clínica no concede acceso a la copia anterior",async()=>{
+    const id=randomUUID();await respaldo("preparar",id);await adminQuery("update usuarios_perfiles set clinica_id=$1 where id=$2",[f.otra,f.perfil]);
+    await assert.rejects(respaldo("pagina",id),{code:"42501"});
+});
+test("Fase 5: suspender bloquea la descarga pero permite liberar la copia propia",async()=>{
+    const id=randomUUID();await respaldo("preparar",id);await adminQuery("update clinicas set estado='Suspendida' where id=$1",[f.clinica]);
+    await assert.rejects(respaldo("pagina",id),{code:"42501"});assert.equal((await respaldo("liberar",id)).liberado,true);
+});
+test("Fase 5: se limita a dos instantáneas simultáneas por clínica",async()=>{
+    await respaldo("preparar",randomUUID());await respaldo("preparar",randomUUID());await assert.rejects(respaldo("preparar",randomUUID()),{code:"PT409"});
+});
+test("Fase 5: copias y RPC no son accesibles por anónimos ni mediante tablas privadas",async()=>{
+    await assert.rejects(rpc("desconocida",{}));
+    await db.exec("savepoint privado");await assert.rejects(db.query("select * from clinica_privada.respaldo_filas"),{code:"42501"});await db.exec("rollback to savepoint privado; release savepoint privado");
+    await db.exec("set local role anon");await assert.rejects(respaldo("estado",randomUUID()),{code:"42501"});
+});
+test("Fase 5: la consolidación no deja políticas permisivas repetidas",async()=>{
+    const r=await adminQuery(`select count(*) as n from (select schemaname,tablename,accion from pg_policies cross join lateral unnest(array['SELECT','INSERT','UPDATE','DELETE']) accion where schemaname in ('public','storage') and permissive='PERMISSIVE' and cmd in ('ALL',accion) group by schemaname,tablename,accion having count(*)>1) repetidas`);
+    assert.equal(Number(r.rows[0].n),0);
+});
 
 test("Fase 4: mensual conserva el ancla 31 y contempla febrero bisiesto", async()=>{
     const filas=await rpc("cita.crear",await cita({recurrencia:"Mensual",cantidad_repeticiones:4}));

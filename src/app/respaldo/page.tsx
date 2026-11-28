@@ -1,10 +1,9 @@
 "use client";
 
-import { ChangeEvent, useEffect, useMemo, useRef, useState } from "react";
+import { ChangeEvent, useCallback, useEffect, useRef, useState } from "react";
 import {
     AlertTriangle,
     Archive,
-    CheckCircle2,
     Clock,
     Database,
     Download,
@@ -26,6 +25,8 @@ import {
 import { obtenerConfiguracionClinicaSupabase } from "@/lib/supabase/configuracionClinica";
 import {
     crearRespaldoSupabase,
+    obtenerEstadoRespaldoSupabase,
+    listarHistorialRespaldosSupabase,
     nombreArchivoRespaldoSupabase,
     registrarHistorialRespaldoSupabase,
     tamanoBytesObjeto,
@@ -89,6 +90,7 @@ function descargarArchivo(nombre: string, contenido: string) {
 
 export default function RespaldoPage() {
     const inputArchivoRef = useRef<HTMLInputElement | null>(null);
+    const validacionArchivoRef = useRef(0);
 
     const [configuracion, setConfiguracion] = useState<ConfiguracionClinica>(
         CONFIGURACION_PREDETERMINADA
@@ -103,9 +105,11 @@ export default function RespaldoPage() {
 
     const [cargando, setCargando] = useState(true);
     const [generando, setGenerando] = useState(false);
+    const [progreso, setProgreso] = useState("");
+    const [tamanoGenerado, setTamanoGenerado] = useState<number | null>(null);
     const [error, setError] = useState("");
 
-    async function cargarEstado() {
+    const cargarEstado = useCallback(async () => {
         setCargando(true);
         setError("");
 
@@ -120,11 +124,10 @@ export default function RespaldoPage() {
 
             setConfiguracion(config);
 
-            const resultado = await crearRespaldoSupabase(config.nombreClinica);
-
-            setItems(resultado.respaldo.items);
-            setHistorial(resultado.historial);
-            setErroresLectura(resultado.errores);
+            const [estado, historia] = await Promise.all([obtenerEstadoRespaldoSupabase(), listarHistorialRespaldosSupabase()]);
+            setItems(estado);
+            setHistorial(historia);
+            setErroresLectura([]);
         } catch (errorActual) {
             const mensaje =
                 errorActual instanceof Error
@@ -138,11 +141,12 @@ export default function RespaldoPage() {
         } finally {
             setCargando(false);
         }
-    }
+    }, []);
 
     useEffect(() => {
-        cargarEstado();
-    }, []);
+        const tarea = setTimeout(() => { void cargarEstado(); }, 0);
+        return () => clearTimeout(tarea);
+    }, [cargarEstado]);
 
     const totalRegistros = items.reduce(
         (total, item) => total + item.registros,
@@ -150,13 +154,6 @@ export default function RespaldoPage() {
     );
 
     const modulosConDatos = items.filter((item) => item.registros > 0).length;
-
-    const tamanoEstimado = useMemo(() => {
-        return tamanoBytesObjeto({
-            tipo: "SISTEMA_CLINICO_RESPALDO_SUPABASE",
-            items,
-        });
-    }, [items]);
 
     const itemsConDatos = items.filter((item) => item.registros > 0);
 
@@ -176,13 +173,14 @@ export default function RespaldoPage() {
 
         try {
             const resultado = await crearRespaldoSupabase(
-                configuracion.nombreClinica
+                configuracion.nombreClinica, setProgreso
             );
             const nombre = nombreArchivoRespaldoSupabase();
-            const contenido = JSON.stringify(resultado.respaldo, null, 2);
+            const contenido = JSON.stringify(resultado.respaldo);
             const tamano = new Blob([contenido]).size;
 
             descargarArchivo(nombre, contenido);
+            setTamanoGenerado(tamano);
 
             try {
                 const registro = await registrarHistorialRespaldoSupabase({
@@ -196,7 +194,7 @@ export default function RespaldoPage() {
                     setHistorial((actual) => [registro, ...actual]);
                 }
             } catch (errorHistorial) {
-                console.error(errorHistorial);
+                setError("El archivo se generó y verificó, pero no se pudo registrar su historial: " + (errorHistorial instanceof Error ? errorHistorial.message : "Error de conexión."));
             }
 
             setItems(resultado.respaldo.items);
@@ -217,19 +215,24 @@ export default function RespaldoPage() {
     }
 
     function seleccionarArchivo(event: ChangeEvent<HTMLInputElement>) {
+        const revision = ++validacionArchivoRef.current;
+        setRespaldoImportado(null);
+        setArchivoNombre("");
         const archivo = event.target.files?.[0];
 
         if (!archivo) return;
+        if (archivo.size > 100 * 1024 * 1024 + 10000) { alert("El archivo supera el tamaño admitido de 100 MB."); return; }
 
         setArchivoNombre(archivo.name);
 
         const lector = new FileReader();
 
-        lector.onload = () => {
+        lector.onload = async () => {
             try {
                 const contenido = String(lector.result || "");
                 const datos = JSON.parse(contenido);
-                const validacion = validarArchivoRespaldoSupabase(datos);
+                const validacion = await validarArchivoRespaldoSupabase(datos);
+                if (revision !== validacionArchivoRef.current) return;
 
                 if (!validacion.valido || !validacion.respaldo) {
                     alert(validacion.mensaje);
@@ -239,15 +242,20 @@ export default function RespaldoPage() {
 
                 setRespaldoImportado(validacion.respaldo);
             } catch {
+                if (revision !== validacionArchivoRef.current) return;
                 alert("No se pudo leer el archivo. Verificá que sea un JSON válido.");
                 setRespaldoImportado(null);
             }
+        };
+        lector.onerror = () => {
+            if (revision === validacionArchivoRef.current) alert("No se pudo leer el archivo seleccionado.");
         };
 
         lector.readAsText(archivo);
     }
 
     function limpiarArchivoImportado() {
+        validacionArchivoRef.current++;
         setRespaldoImportado(null);
         setArchivoNombre("");
 
@@ -259,7 +267,7 @@ export default function RespaldoPage() {
     return (
         <AppShell
             titulo="Respaldo"
-            descripcion="Copia de seguridad JSON desde la base de datos real de Supabase"
+            descripcion="Respaldo de datos y documentos de la clínica con verificación de integridad"
             moduloActivo="Respaldo"
         >
             {error && (
@@ -287,7 +295,7 @@ export default function RespaldoPage() {
                                 Algunas tablas no devolvieron datos
                             </h3>
                             <p className="mt-1 text-xs leading-5 text-amber-700">
-                                El respaldo se puede generar con las tablas disponibles. Esto puede pasar si una tabla todavía no existe o si no tiene permisos.
+                                Corregí los errores antes de generar otro respaldo. Una consulta o un documento fallido impide completar la copia.
                             </p>
 
                             <details className="mt-2">
@@ -311,7 +319,7 @@ export default function RespaldoPage() {
                         Respaldo conectado a Supabase
                     </p>
                     <p className="mt-1 text-xs font-semibold text-slate-500">
-                        Genera una copia JSON de las tablas reales de la clínica. No depende de localStorage.
+                        Copia todas las tablas de la clínica y sus documentos desde una instantánea fija, sin cortar resultados por el límite del API.
                     </p>
                 </div>
 
@@ -373,10 +381,10 @@ export default function RespaldoPage() {
                     </div>
 
                     <h3 className="mt-4 text-[26px] font-bold leading-none text-slate-800">
-                        {formatoBytes(tamanoEstimado)}
+                        {tamanoGenerado === null ? "—" : formatoBytes(tamanoGenerado)}
                     </h3>
                     <p className="mt-1 text-[12px] font-semibold text-slate-500">
-                        Tamaño estimado
+                        Último archivo de esta sesión
                     </p>
                 </div>
 
@@ -407,7 +415,7 @@ export default function RespaldoPage() {
                         </div>
 
                         <h3 className="mt-5 text-2xl font-black">
-                            Crear respaldo completo
+                            Crear copia de la clínica
                         </h3>
 
                         <p className="mt-2 text-sm leading-6 text-white/55">
@@ -422,7 +430,7 @@ export default function RespaldoPage() {
                             className="mt-6 flex w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-br from-teal-500 to-cyan-500 px-6 py-4 text-sm font-black text-white shadow-lg shadow-teal-500/20 hover:opacity-95 disabled:cursor-not-allowed disabled:opacity-60"
                         >
                             <Download className="h-5 w-5" />
-                            {generando ? "Generando respaldo..." : "Descargar respaldo JSON"}
+                            {generando ? progreso || "Generando respaldo..." : "Descargar respaldo JSON"}
                         </button>
                     </div>
 
@@ -438,7 +446,7 @@ export default function RespaldoPage() {
                                         Verificar respaldo
                                     </h3>
                                     <p className="mono mt-0.5 text-[10px] text-slate-400">
-                                        Lee un JSON generado por este módulo
+                                        Comprueba versión, clínica, conteos y huellas de los documentos
                                     </p>
                                 </div>
                             </div>
@@ -480,7 +488,7 @@ export default function RespaldoPage() {
                                         <Info className="mt-0.5 h-5 w-5 shrink-0 text-blue-700" />
                                         <div>
                                             <h4 className="text-sm font-black text-blue-800">
-                                                Respaldo detectado correctamente
+                                                Integridad del respaldo verificada
                                             </h4>
                                             <p className="mt-1 text-xs leading-5 text-blue-700">
                                                 Clínica: <strong>{respaldoImportado.clinica}</strong>
@@ -520,10 +528,10 @@ export default function RespaldoPage() {
                             <ShieldAlert className="mt-0.5 h-5 w-5 shrink-0 text-red-700" />
                             <div>
                                 <h3 className="text-sm font-black text-red-800">
-                                    Restauración automática desactivada
+                                    Recuperación controlada
                                 </h3>
                                 <p className="mt-1 text-xs leading-5 text-red-700">
-                                    Este módulo genera y verifica respaldos reales de Supabase. No reemplaza datos automáticamente para evitar borrar o duplicar información clínica por accidente.
+                                    El archivo puede ensayarse en una base aislada siguiendo la guía de recuperación. Restaurar la base, Storage y los accesos requiere el procedimiento administrativo; verificar un archivo aquí no reemplaza datos de la clínica.
                                 </p>
                             </div>
                         </div>
@@ -600,7 +608,7 @@ export default function RespaldoPage() {
                                                             Tamaño
                                                         </p>
                                                         <p className="mt-1 text-sm font-black text-blue-700">
-                                                            {formatoBytes(tamanoBytesObjeto(item.datos))}
+                                                            {item.datos.length === item.registros ? formatoBytes(tamanoBytesObjeto(item.datos)) : "Al generar"}
                                                         </p>
                                                     </div>
                                                 </div>
@@ -715,7 +723,7 @@ export default function RespaldoPage() {
                             Importante
                         </h3>
                         <p className="mt-1 text-xs leading-5 text-amber-700">
-                            Este respaldo es una copia JSON de datos de Supabase. Los archivos físicos de Supabase Storage, como imágenes o PDFs de documentos, no se descargan dentro del JSON; sí se respaldan sus metadatos.
+                            El JSON incluye datos y archivos de Storage con huellas SHA-256. Las contraseñas y sesiones de Auth se recuperan por separado siguiendo el procedimiento del proyecto.
                         </p>
                     </div>
                 </div>

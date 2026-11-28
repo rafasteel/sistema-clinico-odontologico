@@ -56,3 +56,5 @@ yarn-error.log*
 pnpm-debug.log*
 .vs/
 supabase/.temp/
+/respaldos/
+/backups/
