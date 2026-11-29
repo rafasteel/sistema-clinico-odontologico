@@ -22,6 +22,7 @@ before(async () => {
     await db.exec(sql("../supabase/migrations/20261128191813_fase_4_identidad_horarios.sql"));
     await db.exec(sql("../supabase/migrations/20261128193554_fase_5_respaldo_rendimiento.sql"));
     await db.exec(sql("../supabase/migrations/20261128193724_fase_5_indices_copias.sql"));
+    await db.exec(sql("../supabase/migrations/20261129022948_segunda_auditoria_fase_1_permisos_inventario.sql"));
 });
 after(async () => { await db?.close(); });
 beforeEach(async () => {
@@ -616,4 +617,85 @@ test("Fase 6: falla de auditoría revierte cierre y solicitud; el mismo intento 
     assert.equal(cierre.estado,"Cuadrado"); assert.equal(cierre.total_cobrado,35);
     assert.deepEqual(await rpc("cierre.crear",datos,id),cierre);
     assert.equal(await count("public.cierres_caja"),1);
+});
+
+async function accionesInventario() {
+    const v=await rpc("venta.registrar",venta({tipo_cobro:"Producto",producto_id:f.producto,cantidad_producto:1}));
+    await rpc("venta.anular",{id:v.venta.id});
+    const producto=(await adminQuery("select * from public.productos_inventario where id=$1",[f.producto])).rows[0];
+    return [
+        ["producto.crear",{nombre:"Nuevo",categoria:"Prueba",unidad:"Unidad",stock:2,costo_compra:7,precio_venta:12}],
+        ["producto.actualizar",{...producto,actualizado_en_esperado:producto.actualizado_en,nombre:"Alterado",costo_compra:1,precio_venta:2,stock:50}],
+        ["producto.estado",{id:f.producto,estado:"Inactivo"}],
+        ...["Entrada","Salida","Uso clínico","Pérdida","Ajuste"].map(tipo=>["inventario.movimiento",{producto_id:f.producto,tipo,cantidad:1}]),
+        ["inventario.revertir",{referencia:v.venta.id}],
+    ];
+}
+async function estadoInventario() {
+    return (await adminQuery(`select jsonb_build_object(
+        'productos',(select jsonb_agg(to_jsonb(p) order by id) from public.productos_inventario p),
+        'movimientos',(select jsonb_agg(to_jsonb(m) order by id) from public.movimientos_inventario m),
+        'solicitudes',(select count(*) from clinica_privada.solicitudes_operacion)) as r`)).rows[0].r;
+}
+for(const rol of ["CAJA","RECEPCION","DOCTOR","SUPER_ADMIN"]) {
+    test(`B01: ${rol} no modifica catálogo ni existencias mediante llamadas directas`,async()=>{
+        const acciones=await accionesInventario();
+        await adminQuery("update public.usuarios_perfiles set rol=$1 where id=$2",[rol,f.perfil]);
+        const antes=await estadoInventario();
+        for(const [op,datos] of acciones) {
+            await assert.rejects(rpc(op,datos),{code:"42501"},`${rol}: ${op} ${datos.tipo||""}`);
+            assert.deepEqual(await estadoInventario(),antes);
+        }
+    });
+}
+for(const rol of ["CAJA","RECEPCION"]) {
+    for(const operacion of ["producto.crear","producto.actualizar","producto.estado","inventario.movimiento","inventario.revertir"]) {
+        test(`B01: reintento de ${operacion} tras cambiar ADMIN a ${rol} exige permiso vigente`,async()=>{
+            const [,datos]= (await accionesInventario()).find(([op])=>op===operacion);
+            const id=randomUUID(); const resultado=await rpc(operacion,datos,id);
+            assert.deepEqual(await rpc(operacion,datos,id),resultado);
+            await adminQuery("update public.usuarios_perfiles set rol=$1 where id=$2",[rol,f.perfil]);
+            const antes=await estadoInventario();
+            await assert.rejects(rpc(operacion,datos,id),{code:"42501"});
+            assert.deepEqual(await estadoInventario(),antes);
+        });
+    }
+    test(`B01: ${rol} vende productos y anula con stock atómico e idempotente`,async()=>{
+        await adminQuery("update public.usuarios_perfiles set rol=$1 where id=$2",[rol,f.perfil]);
+        const id=randomUUID(), datos=venta({tipo_cobro:"Producto",producto_id:f.producto,cantidad_producto:3});
+        const v=await rpc("venta.registrar",datos,id);
+        assert.deepEqual(await rpc("venta.registrar",datos,id),v);
+        const stock=async()=>Number((await adminQuery("select stock from public.productos_inventario where id=$1",[f.producto])).rows[0].stock);
+        assert.equal(await stock(),7); assert.equal(await count("public.movimientos_inventario"),1);
+        await assert.rejects(rpc("venta.registrar",{...datos,cantidad_producto:8}),{code:"22023"});
+        assert.equal(await stock(),7); assert.equal(await count("public.ventas"),1); assert.equal(await count("public.cuentas_cobrar"),1);
+        await rpc("venta.anular",{id:v.venta.id}); await rpc("venta.anular",{id:v.venta.id});
+        assert.equal(await stock(),10); assert.equal(await count("public.movimientos_inventario"),2);
+        const p=(await adminQuery("select nombre,costo_compra,precio_venta,estado from public.productos_inventario where id=$1",[f.producto])).rows[0];
+        assert.equal(p.nombre,"Producto");assert.equal(Number(p.costo_compra),5);assert.equal(Number(p.precio_venta),0);assert.equal(p.estado,"Activo");
+    });
+}
+test("B01: auxiliares privados y tablas no permiten omitir la autorización",async()=>{
+    const perfil="(select p from public.usuarios_perfiles p where id=$1)";
+    const consultas=[
+        `select clinica_privada.fase2_producto(${perfil},'{}',true)`,
+        `select clinica_privada.fase2_movimiento(${perfil},'{}')`,
+        `select clinica_privada.fase2_revertir_stock(${perfil},'prueba')`,
+        "select clinica_privada.fase2_ejecutar_base('producto.estado','{}',gen_random_uuid())",
+        "update public.productos_inventario set precio_venta=1 where id=$1",
+        "insert into public.movimientos_inventario(clinica_id,producto_id,producto_nombre,tipo,cantidad,stock_anterior,stock_nuevo,costo_unitario) values($1,$1,'Prueba','Entrada',1,0,1,1)",
+    ];
+    for(const consulta of consultas) {
+        await db.exec("savepoint acceso_b01");
+        await assert.rejects(db.query(consulta,consulta.includes("$1")?[f.perfil]:[]),{code:"42501"});
+        await db.exec("rollback to savepoint acceso_b01; release savepoint acceso_b01");
+    }
+});
+test("B01: ADMIN no cambia productos de otra clínica ni con licencia suspendida",async()=>{
+    const otro=randomUUID();
+    await adminQuery("insert into public.productos_inventario(id,clinica_id,nombre,categoria,unidad,stock) values($1,$2,'Ajeno','Prueba','Unidad',10)",[otro,f.otra]);
+    await assert.rejects(rpc("producto.estado",{id:otro,estado:"Inactivo"}),{code:"42501"});
+    await assert.rejects(rpc("inventario.movimiento",{producto_id:otro,tipo:"Ajuste",cantidad:1}),{code:"42501"});
+    await adminQuery("update public.clinicas set estado='Suspendida' where id=$1",[f.clinica]);
+    await assert.rejects(rpc("producto.estado",{id:f.producto,estado:"Inactivo"}),{code:"42501"});
 });

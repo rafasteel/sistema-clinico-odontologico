@@ -12,7 +12,7 @@ export async function crearBaseEnsayo() {
     const db = await PGlite.create();
     try {
         await db.exec(await readFile(join(raiz, "tests/fixtures/esquema-antes-fase2.sql"), "utf8"));
-        for (const archivo of (await readdir(join(raiz, "supabase/migrations"))).filter(n => /_fase_[2345]_/.test(n)).sort()) {
+        for (const archivo of (await readdir(join(raiz, "supabase/migrations"))).filter(n => /_fase_[2345]_|_segunda_auditoria_/.test(n)).sort()) {
             await db.exec(await readFile(join(raiz, "supabase/migrations", archivo), "utf8"));
         }
         return db;
