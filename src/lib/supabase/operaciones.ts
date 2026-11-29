@@ -50,9 +50,11 @@ export async function ejecutarOperacionClinica<T>(operacion: string, datos: obje
     const id = solicitudId || solicitudes.get(clave) || leerPendiente(clave) || crypto.randomUUID();
     guardarPendiente(clave, id);
     const promesa = (async () => {
-        const { data, error } = await supabase.rpc("ejecutar_operacion_clinica", {
-            p_operacion: operacion, p_datos: normalizados, p_solicitud: id,
-        });
+        const pagoSuscripcion = operacion === "suscripcion.registrar_pago";
+        const { data, error } = await supabase.rpc(
+            pagoSuscripcion ? "registrar_pago_suscripcion" : "ejecutar_operacion_clinica",
+            { ...(!pagoSuscripcion ? { p_operacion: operacion } : {}), p_datos: normalizados, p_solicitud: id }
+        );
         if (error) {
             // Un código SQL/PostgREST confirma el rechazo. Sin código puede
             // haberse confirmado la transacción y perdido solo la respuesta.

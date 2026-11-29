@@ -56,7 +56,10 @@ export async function ensayarRestauracion(respaldo) {
             const esquema = item.tabla === "solicitudes_operacion" ? "clinica_privada" : "public";
             const n = Number((await db.query(`select count(*) as n from ${identificador(esquema)}.${identificador(item.tabla)}`)).rows[0].n);
             if (n !== item.registros) throw Error(`Conteo incorrecto después de restaurar ${item.tabla}.`);
-            const iguales = Number((await db.query(`select count(*) as n from ${identificador(esquema)}.${identificador(item.tabla)} r join jsonb_array_elements($1::jsonb) esperado on to_jsonb(r.*)=esperado`, [JSON.stringify(item.datos)])).rows[0].n);
+            // Las copias v3 anteriores a B05 no tenían esta columna nullable.
+            const esperados = item.tabla === "abonos_cuentas_cobrar"
+                ? item.datos.map(fila => "orden_cobro" in fila ? fila : { ...fila, orden_cobro: null }) : item.datos;
+            const iguales = Number((await db.query(`select count(*) as n from ${identificador(esquema)}.${identificador(item.tabla)} r join jsonb_array_elements($1::jsonb) esperado on to_jsonb(r.*)=esperado`, [JSON.stringify(esperados)])).rows[0].n);
             if (iguales !== item.registros) throw Error(`Los valores restaurados no coinciden en ${item.tabla}.`);
             total += n;
         }

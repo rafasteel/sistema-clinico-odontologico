@@ -23,6 +23,7 @@ before(async () => {
     await db.exec(sql("../supabase/migrations/20261128193554_fase_5_respaldo_rendimiento.sql"));
     await db.exec(sql("../supabase/migrations/20261128193724_fase_5_indices_copias.sql"));
     await db.exec(sql("../supabase/migrations/20261129022948_segunda_auditoria_fase_1_permisos_inventario.sql"));
+    await db.exec(sql("../supabase/migrations/20261129031555_segunda_auditoria_fase_2_pagos_recibos.sql"));
 });
 after(async () => { await db?.close(); });
 beforeEach(async () => {
@@ -577,7 +578,7 @@ test("Fase 6: presupuesto, crédito, cobro, reversión, estado de cuenta y cierr
     assert.equal(corregido.cuenta.saldo, 0);
     assert.equal(corregido.cuenta.abonado, 35);
     assert.equal(corregido.cuenta.estado, "Pagada");
-    const abonos = (await db.query("select id,monto::float,estado,fecha::text,hora::text,creado_en::text as \"creadoEn\" from abonos_cuentas_cobrar where cuenta_id=$1",[cuentaId])).rows;
+    const abonos = (await db.query("select id,monto::float,estado,fecha::text,hora::text,creado_en::text as \"creadoEn\",orden_cobro as \"ordenCobro\" from abonos_cuentas_cobrar where cuenta_id=$1",[cuentaId])).rows;
     const saldo = calcularSaldosAbono(corregido.cuenta, abonos.find(a=>a.id===corregido.abono.id), abonos);
     assert.equal(saldo.saldoAntes,15); assert.equal(saldo.saldoDespues,0); assert.equal(saldo.abonadoTotal,35);
     const ventas = (await db.query("select tipo_cobro,estado,total::float,efectivo::float,tarjeta::float,transferencia::float,credito::float from ventas")).rows;
@@ -698,4 +699,52 @@ test("B01: ADMIN no cambia productos de otra clínica ni con licencia suspendida
     await assert.rejects(rpc("inventario.movimiento",{producto_id:otro,tipo:"Ajuste",cantidad:1}),{code:"42501"});
     await adminQuery("update public.clinicas set estado='Suspendida' where id=$1",[f.clinica]);
     await assert.rejects(rpc("producto.estado",{id:f.producto,estado:"Inactivo"}),{code:"42501"});
+});
+
+test("B05: abonos con todas las fechas iguales tienen orden propio y estable",async()=>{
+    const v=await rpc("venta.registrar",venta());
+    const id=randomUUID(),d={cuenta_id:v.cuenta.id,efectivo:10};
+    const a=await rpc("abono.cobrar",d,id), b=await rpc("abono.cobrar",{cuenta_id:v.cuenta.id,efectivo:20});
+    assert.equal(a.abono.orden_cobro,1);assert.equal(b.abono.orden_cobro,2);
+    assert.deepEqual(await rpc("abono.cobrar",d,id),a);
+    await adminQuery("update abonos_cuentas_cobrar set fecha='2026-01-01',hora='10:00',creado_en='2026-01-01T16:00:00Z'");
+    const r=(await db.query("select public.obtener_recibo_abono($1) as r",[b.abono.id])).rows[0].r;
+    assert.deepEqual(r.abonosCuenta.map(a=>a.orden_cobro),[1,2]);
+    const saldos=calcularSaldosAbono(r.cuenta,{...r.abono,ordenCobro:r.abono.orden_cobro},r.abonosCuenta.map(a=>({...a,ordenCobro:a.orden_cobro})));
+    assert.equal(saldos.saldoAntes,50);assert.equal(saldos.saldoDespues,30);
+});
+test("B05: la anulación conserva el orden y el recibo excluye sus importes",async()=>{
+    const v=await rpc("venta.registrar",venta());
+    const a=await rpc("abono.cobrar",{cuenta_id:v.cuenta.id,efectivo:10});
+    await rpc("abono.cobrar",{cuenta_id:v.cuenta.id,efectivo:20});await rpc("abono.anular",{id:a.abono.id});
+    const c=await rpc("abono.cobrar",{cuenta_id:v.cuenta.id,efectivo:5});assert.equal(c.abono.orden_cobro,3);
+    const r=(await db.query("select public.obtener_recibo_abono($1) as r",[c.abono.id])).rows[0].r;
+    assert.equal(r.abonosCuenta[0].estado,"Anulado");
+    const saldo=calcularSaldosAbono(r.cuenta,{...r.abono,ordenCobro:3},r.abonosCuenta.map(a=>({...a,ordenCobro:a.orden_cobro})));
+    assert.equal(saldo.saldoAntes,40);assert.equal(saldo.saldoDespues,35);
+});
+test("B05: el recibo incluye más de mil abonos en una sola instantánea",async()=>{
+    const c=await rpc("cuenta.crear",{paciente_nombre:"Fixture volumen",concepto:"Prueba",total:5000,abonado:0,saldo:5000});
+    await adminQuery("insert into abonos_cuentas_cobrar(clinica_id,cuenta_id,monto,efectivo) select $1,$2,1,1 from generate_series(1,1205)",[f.clinica,c.id]);
+    await adminQuery("update cuentas_cobrar set abonado=1205,saldo=3795,estado='Parcial' where id=$1",[c.id]);
+    const r=(await db.query("select public.obtener_recibo_abono((select id from abonos_cuentas_cobrar where cuenta_id=$1 and orden_cobro=1205)) as r",[c.id])).rows[0].r;
+    assert.equal(r.abonosCuenta.length,1205);assert.equal(r.abono.orden_cobro,1205);
+    const saldo=calcularSaldosAbono(r.cuenta,{...r.abono,ordenCobro:1205},r.abonosCuenta.map(a=>({...a,ordenCobro:a.orden_cobro})));
+    assert.equal(saldo.saldoAntes,3796);assert.equal(saldo.saldoDespues,3795);
+});
+for(const rol of ["ADMIN","DOCTOR","CAJA","RECEPCION"]) test(`B05: ${rol} solo obtiene recibos de su clínica y con licencia vigente`,async()=>{
+    const v=await rpc("venta.registrar",venta()),a=await rpc("abono.cobrar",{cuenta_id:v.cuenta.id,efectivo:10});
+    await adminQuery("update usuarios_perfiles set rol=$1 where id=$2",[rol,f.perfil]);
+    assert.ok((await db.query("select public.obtener_recibo_abono($1) as r",[a.abono.id])).rows[0].r);
+    await adminQuery("update usuarios_perfiles set clinica_id=$1 where id=$2",[f.otra,f.perfil]);
+    assert.equal((await db.query("select public.obtener_recibo_abono($1) as r",[a.abono.id])).rows[0].r,null);
+    await adminQuery("update usuarios_perfiles set clinica_id=$1 where id=$2",[f.clinica,f.perfil]);
+    await adminQuery("update clinicas set estado='Suspendida' where id=$1",[f.clinica]);
+    assert.equal((await db.query("select public.obtener_recibo_abono($1) as r",[a.abono.id])).rows[0].r,null);
+});
+test("B05: una integración no cambia la secuencia ya asignada",async()=>{
+    const v=await rpc("venta.registrar",venta()),a=await rpc("abono.cobrar",{cuenta_id:v.cuenta.id,efectivo:10});
+    await db.exec("reset role; savepoint orden");
+    await assert.rejects(db.query("update abonos_cuentas_cobrar set orden_cobro=99 where id=$1",[a.abono.id]),{code:"42501"});
+    await db.exec("rollback to savepoint orden; release savepoint orden; set local role authenticated");
 });

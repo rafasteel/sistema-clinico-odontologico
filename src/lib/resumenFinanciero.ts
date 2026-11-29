@@ -34,14 +34,24 @@ export function resumirVentas(ventas: readonly MovimientoVenta[]) {
     };
 }
 
-type AbonoParaSaldo = { id: string; monto: number; estado: string; fecha: string; hora: string; creadoEn?: string };
+type AbonoParaSaldo = { id: string; monto: number; estado: string; fecha: string; hora: string; creadoEn?: string; ordenCobro?: number | null };
+
+function compararAbonos(a: AbonoParaSaldo, b: AbonoParaSaldo) {
+    if (a.ordenCobro != null && b.ordenCobro != null) return a.ordenCobro - b.ordenCobro;
+    if (a.ordenCobro != null) return 1;
+    if (b.ordenCobro != null) return -1;
+    // Históricos sin secuencia: preservar toda la hora (incluidas fracciones).
+    // El ID solo desempata cuando los tres datos temporales son idénticos.
+    return `${a.fecha} ${a.hora.padEnd(15, "0")} ${a.creadoEn || ""} ${a.id}`
+        .localeCompare(`${b.fecha} ${b.hora.padEnd(15, "0")} ${b.creadoEn || ""} ${b.id}`);
+}
 
 export function calcularSaldosAbono(cuenta: { total: number; abonado: number; saldo: number }, actual: AbonoParaSaldo, abonos: readonly AbonoParaSaldo[]) {
     if (actual.estado === "Anulado") return { saldoAntes: cuenta.saldo, saldoDespues: cuenta.saldo, abonadoTotal: cuenta.abonado };
     const activos = abonos.filter((abono) => abono.estado !== "Anulado");
     const cents = (n: number) => Math.round(n * 100);
     const pagoInicial = Math.max(cents(cuenta.abonado) - activos.reduce((s, a) => s + cents(a.monto), 0), 0);
-    const ordenados = [...activos].sort((a,b) => `${a.creadoEn || `${a.fecha} ${a.hora}`} ${a.id}`.localeCompare(`${b.creadoEn || `${b.fecha} ${b.hora}`} ${b.id}`));
+    const ordenados = [...activos].sort(compararAbonos);
     let antes = pagoInicial;
     for (const abono of ordenados) { if (abono.id === actual.id) break; antes += cents(abono.monto); }
     return { saldoAntes: Math.max(cents(cuenta.total) - antes, 0) / 100,

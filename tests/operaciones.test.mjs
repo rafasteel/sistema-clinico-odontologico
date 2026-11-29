@@ -68,3 +68,15 @@ for(const numero of [NaN,Infinity,-Infinity]){
         await assert.rejects(ejecutar("venta.registrar",{items:[{precio:numero}]}),/finitos/);
     });
 }
+
+test("B02: un pago de suscripción con respuesta perdida usa su RPC y conserva UUID al recargar",async()=>{
+    const storage=new Map(), ids=[], nombres=[];
+    await assert.rejects(preparar(async(nombre,args)=>{
+        nombres.push(nombre);ids.push(args.p_solicitud);assert.equal(args.p_operacion,undefined);throw Error("Respuesta perdida");
+    },storage)("suscripcion.registrar_pago",{clinicaId:"A",monto:25,meses:1}));
+    await preparar(async(nombre,args)=>{
+        nombres.push(nombre);ids.push(args.p_solicitud);return {data:{ok:true},error:null};
+    },storage)("suscripcion.registrar_pago",{meses:1,monto:25,clinicaId:"A"});
+    assert.deepEqual(nombres,["registrar_pago_suscripcion","registrar_pago_suscripcion"]);
+    assert.equal(ids[0],ids[1]);assert.equal(storage.size,0);
+});

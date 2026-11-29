@@ -2,7 +2,8 @@
 
 import { useCargaInicial } from "@/hooks/useCargaInicial";
 import { fechaLegible } from "@/lib/fechas";
-import { FormEvent, useMemo, useState } from "react";
+import { registrarPagoSuscripcionSupabase } from "@/lib/supabase/suscripciones";
+import { FormEvent, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
     AlertTriangle,
@@ -188,6 +189,7 @@ export default function SuperAdminPage() {
 
     const [modalPagoAbierto, setModalPagoAbierto] = useState(false);
     const [guardandoPago, setGuardandoPago] = useState(false);
+    const pagoEnCurso = useRef(false);
     const [formularioPago, setFormularioPago] =
         useState<FormularioPago>(formularioPagoInicial);
 
@@ -580,36 +582,23 @@ Para confirmar escribí: ELIMINAR`
 
     async function registrarPago(event: FormEvent<HTMLFormElement>) {
         event.preventDefault();
+        if (pagoEnCurso.current) return;
+        pagoEnCurso.current = true;
 
         setError("");
         setMensaje("");
         setGuardandoPago(true);
 
         try {
-            const token = await obtenerTokenSesion();
-
-            const respuesta = await fetch("/api/super-admin/registrar-pago", {
-                method: "POST",
-                headers: {
-                    "Content-Type": "application/json",
-                    Authorization: `Bearer ${token}`,
-                },
-                body: JSON.stringify({
-                    clinicaId: formularioPago.clinicaId,
-                    monto: Number(formularioPago.monto || 0),
-                    moneda: formularioPago.moneda,
-                    metodoPago: formularioPago.metodoPago,
-                    referencia: formularioPago.referencia,
-                    meses: Number(formularioPago.meses || 1),
-                    notas: formularioPago.notas,
-                }),
+            const datos = await registrarPagoSuscripcionSupabase({
+                clinicaId: formularioPago.clinicaId,
+                monto: Number(formularioPago.monto || 0),
+                moneda: formularioPago.moneda,
+                metodoPago: formularioPago.metodoPago,
+                referencia: formularioPago.referencia,
+                meses: Number(formularioPago.meses || 1),
+                notas: formularioPago.notas,
             });
-
-            const datos = await respuesta.json();
-
-            if (!respuesta.ok || !datos.ok) {
-                throw new Error(datos.mensaje || "No se pudo registrar el pago.");
-            }
 
             setMensaje(datos.mensaje || "Pago registrado correctamente.");
             setModalPagoAbierto(false);
@@ -622,6 +611,7 @@ Para confirmar escribí: ELIMINAR`
 
             setError(mensajeError);
         } finally {
+            pagoEnCurso.current = false;
             setGuardandoPago(false);
         }
     }
@@ -1450,6 +1440,8 @@ Para confirmar escribí: ELIMINAR`
                                         }
                                         type="number"
                                         min="1"
+                                        max="120"
+                                        step="1"
                                         required
                                         className="w-full rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm outline-none focus:border-teal-400 focus:ring-4 focus:ring-teal-100"
                                     />
@@ -1462,6 +1454,7 @@ Para confirmar escribí: ELIMINAR`
                                 </label>
                                 <input
                                     value={formularioPago.referencia}
+                                    maxLength={255}
                                     onChange={(event) =>
                                         actualizarFormularioPago("referencia", event.target.value)
                                     }
@@ -1476,6 +1469,7 @@ Para confirmar escribí: ELIMINAR`
                                 </label>
                                 <textarea
                                     value={formularioPago.notas}
+                                    maxLength={4000}
                                     onChange={(event) =>
                                         actualizarFormularioPago("notas", event.target.value)
                                     }
@@ -1484,6 +1478,7 @@ Para confirmar escribí: ELIMINAR`
                                 />
                             </div>
 
+                            {error && <p role="alert" className="mt-4 rounded-2xl bg-red-50 p-4 text-sm font-bold text-red-700">{error}</p>}
                             <div className="mt-6 flex flex-wrap justify-end gap-3">
                                 <button
                                     type="button"

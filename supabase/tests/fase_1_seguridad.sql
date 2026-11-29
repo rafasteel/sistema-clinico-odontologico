@@ -49,6 +49,10 @@ insert into fase1_ids(nombre) values ('ventas_A'), ('ventas_B');
 insert into public.ventas(id,clinica_id) select pg_temp.id('ventas_' || lado),pg_temp.id('clinica_' || lado) from unnest(array['A','B']) as l(lado);
 insert into fase1_ids(nombre) values ('cuentas_cobrar_A'), ('cuentas_cobrar_B');
 insert into public.cuentas_cobrar(id,clinica_id) select pg_temp.id('cuentas_cobrar_' || lado),pg_temp.id('clinica_' || lado) from unnest(array['A','B']) as l(lado);
+-- Cuenta ajena sin abonos: permite comprobar la FK incluso cuando existe la
+-- unicidad de orden_cobro y ambas cuentas originales tienen la secuencia 1.
+insert into fase1_ids(nombre) values('cuentas_cobrar_B_libre');
+insert into public.cuentas_cobrar(id,clinica_id) values(pg_temp.id('cuentas_cobrar_B_libre'),pg_temp.id('clinica_B'));
 insert into fase1_ids(nombre) values ('productos_inventario_A'), ('productos_inventario_B');
 insert into public.productos_inventario(id,clinica_id) select pg_temp.id('productos_inventario_' || lado),pg_temp.id('clinica_' || lado) from unnest(array['A','B']) as l(lado);
 insert into fase1_ids(nombre) values ('gastos_A'), ('gastos_B');
@@ -108,7 +112,7 @@ select pg_temp.denegado($q$update public.ventas set cita_id = pg_temp.id('citas_
 select pg_temp.denegado($q$update public.ventas set paciente_id = pg_temp.id('pacientes_B') where id = pg_temp.id('ventas_A')$q$, '23503', 'ventas.paciente_id: cruce rechazado');
 select pg_temp.denegado($q$update public.cuentas_cobrar set venta_id = pg_temp.id('ventas_B') where id = pg_temp.id('cuentas_cobrar_A')$q$, '23503', 'cuentas_cobrar.venta_id: cruce rechazado');
 select pg_temp.denegado($q$update public.cuentas_cobrar set paciente_id = pg_temp.id('pacientes_B') where id = pg_temp.id('cuentas_cobrar_A')$q$, '23503', 'cuentas_cobrar.paciente_id: cruce rechazado');
-select pg_temp.denegado($q$update public.abonos_cuentas_cobrar set cuenta_id = pg_temp.id('cuentas_cobrar_B') where id = pg_temp.id('abonos_cuentas_cobrar_A')$q$, '23503', 'abonos_cuentas_cobrar.cuenta_id: cruce rechazado');
+select pg_temp.denegado($q$update public.abonos_cuentas_cobrar set cuenta_id = pg_temp.id('cuentas_cobrar_B_libre') where id = pg_temp.id('abonos_cuentas_cobrar_A')$q$, '23503', 'abonos_cuentas_cobrar.cuenta_id: cruce rechazado');
 select pg_temp.denegado($q$update public.abonos_cuentas_cobrar set paciente_id = pg_temp.id('pacientes_B') where id = pg_temp.id('abonos_cuentas_cobrar_A')$q$, '23503', 'abonos_cuentas_cobrar.paciente_id: cruce rechazado');
 select pg_temp.denegado($q$update public.abonos_cuentas_cobrar set venta_id = pg_temp.id('ventas_B') where id = pg_temp.id('abonos_cuentas_cobrar_A')$q$, '23503', 'abonos_cuentas_cobrar.venta_id: cruce rechazado');
 select pg_temp.denegado($q$update public.compras_proveedores set producto_id = pg_temp.id('productos_inventario_B') where id = pg_temp.id('compras_proveedores_A')$q$, '23503', 'compras_proveedores.producto_id: cruce rechazado');

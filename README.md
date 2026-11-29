@@ -69,3 +69,5 @@ npm run validar
 Este comando exige lint sin advertencias, verifica TypeScript, ejecuta todas las pruebas locales y compila para producción. La revisión servida por Vercel puede consultarse en `/api/version` y compararse con el commit publicado; si el entorno no la informa, devuelve `revision: null`.
 
 El [plan de la segunda auditoría](docs/segunda-auditoria.md) reúne los hallazgos B01–B07. Su [fase 1 de permisos reales de inventario](docs/segunda-auditoria-fase-1.md) reserva a ADMIN el catálogo y los ajustes manuales en el servidor, manteniendo los movimientos automáticos de ventas y anulaciones de Caja y Recepción.
+
+La [fase 2 de pagos de suscripción y recibos](docs/segunda-auditoria-fase-2.md) registra pago, renovación y auditoría en una transacción con reintentos seguros, y asigna un orden financiero a los abonos para calcular sus recibos con la cuenta completa.

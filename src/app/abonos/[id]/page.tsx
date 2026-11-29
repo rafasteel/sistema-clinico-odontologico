@@ -19,8 +19,7 @@ import {
 } from "@/lib/configuracionClinica";
 import { obtenerConfiguracionClinicaSupabase } from "@/lib/supabase/configuracionClinica";
 import {
-    listarAbonosCuentaSupabase,
-    listarCuentasCobrarSupabase,
+    obtenerReciboAbonoSupabase,
     type AbonoCuentaSupabase,
     type CuentaCobrarSupabase,
     type EstadoCuentaCobrarSupabase,
@@ -70,6 +69,7 @@ type AbonoCuenta = {
     usuarioNombre: string;
     estado: string;
     creadoEn: string;
+    ordenCobro: number | null;
 };
 
 type CuentaPorCobrar = {
@@ -162,11 +162,12 @@ function convertirAbono(abono: AbonoCuentaSupabase): AbonoCuenta {
         id: abono.id,
         estado: abono.estado,
         creadoEn: abono.creado_en,
+        ordenCobro: abono.orden_cobro,
         cuentaId: abono.cuenta_id,
         ventaId: abono.venta_id || "",
         pacienteId: abono.paciente_id || "",
         fecha: abono.fecha,
-        hora: horaCorta(abono.hora),
+        hora: abono.hora,
         monto: Number(abono.monto || 0),
         metodo: metodoPago(abono.metodo),
         efectivo: Number(abono.efectivo || 0),
@@ -206,35 +207,11 @@ export default function ReciboAbonoPage() {
                 setConfiguracion(obtenerConfiguracionClinica());
             }
 
-            const cuentasSupabase = await listarCuentasCobrarSupabase();
-
-            let encontrado: AbonoEncontrado | null = null;
-
-            for (const cuentaSupabase of cuentasSupabase) {
-                const abonosSupabase = await listarAbonosCuentaSupabase(
-                    cuentaSupabase.id
-                );
-
-                const abonosConvertidos = abonosSupabase.map(convertirAbono);
-                const abonoEncontrado =
-                    abonosConvertidos.find((abono) => abono.id === abonoId) || null;
-
-                if (abonoEncontrado) {
-                    encontrado = {
-                        abono: abonoEncontrado,
-                        cuenta: convertirCuenta(cuentaSupabase),
-                        abonosCuenta: abonosConvertidos,
-                    };
-                    break;
-                }
-            }
-
-            if (!encontrado) {
-                setResultado(null);
-                setPaciente(null);
-                setError("No encontramos el abono solicitado en Supabase.");
-                return;
-            }
+            const recibo = await obtenerReciboAbonoSupabase(abonoId);
+            const encontrado: AbonoEncontrado = {
+                abono: convertirAbono(recibo.abono), cuenta: convertirCuenta(recibo.cuenta),
+                abonosCuenta: recibo.abonosCuenta.map(convertirAbono),
+            };
 
             let pacienteEncontrado: Paciente | null = null;
 
@@ -479,7 +456,7 @@ export default function ReciboAbonoPage() {
 
                             <div className="flex justify-between gap-3 border-b border-slate-300 px-3 py-1 print-border">
                                 <span className="font-bold text-slate-500">Hora</span>
-                                <strong>{abono.hora || "00:00"}</strong>
+                                <strong>{horaCorta(abono.hora) || "00:00"}</strong>
                             </div>
 
                             <div className="flex justify-between gap-3 px-3 py-1">

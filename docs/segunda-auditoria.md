@@ -5,7 +5,7 @@ Plan del 28 de noviembre de 2026. Se aplica sobre las seis fases implementadas d
 | Fase | Hallazgos y alcance | Estado |
 |---|---|---|
 | 1. Permisos reales de inventario | B01: reservar a ADMIN catálogo y ajustes manuales, conservando existencias automáticas de ventas | [Implementada y verificada](segunda-auditoria-fase-1.md) |
-| 2. Pagos de suscripción y recibos | B02: reintentos de pagos y ampliación coordinada con auditoría. B05: orden estable de abonos y saldos de recibos | Pendiente |
+| 2. Pagos de suscripción y recibos | B02: reintentos de pagos y ampliación coordinada con auditoría. B05: orden estable de abonos y saldos de recibos | [Implementada y verificada](segunda-auditoria-fase-2.md) |
 | 3. Eliminación segura de documentos | B03: eliminación pendiente, recuperación y reintentos entre registro y Storage | Pendiente |
 | 4. Reportes y exportaciones completos | B04: paginación comprobable y agregaciones financieras completas | Pendiente |
 | 5. Concordancia entre atención y cobros | B06: estado de citas al cobrar. B07: vincular abonados de tratamientos con los movimientos financieros | Pendiente |

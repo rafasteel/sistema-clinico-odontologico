@@ -79,6 +79,7 @@ export type CuentaCobrarSupabase = {
 
 export type AbonoCuentaSupabase = {
     id: string;
+    orden_cobro: number | null;
     clinica_id: string;
 
     cuenta_id: string;
@@ -342,6 +343,13 @@ export async function listarAbonosCuentaSupabase(cuentaId: string) {
     if (error) throw new Error(error.message);
 
     return (data || []) as AbonoCuentaSupabase[];
+}
+
+export async function obtenerReciboAbonoSupabase(id: string) {
+    const { data, error } = await crearClienteSupabase().rpc("obtener_recibo_abono", { p_abono_id: id });
+    if (error) throw new Error(error.message);
+    if (!data) throw new Error("No encontramos el abono solicitado en tu clínica.");
+    return data as { abono: AbonoCuentaSupabase; cuenta: CuentaCobrarSupabase; abonosCuenta: AbonoCuentaSupabase[] };
 }
 
 export async function listarAbonosPacienteSupabase(pacienteId: string) {

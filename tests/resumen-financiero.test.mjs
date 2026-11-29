@@ -34,3 +34,23 @@ test("Un recibo anulado no vuelve a restarse del saldo",()=>{
 test("La reconstrucción del recibo omite abonos anulados anteriores",()=>{
     const r=calcularSaldosAbono({total:100,abonado:50,saldo:50},b,[{...a,estado:"Anulado"},b]);assert.equal(r.saldoAntes,60);assert.equal(r.saldoDespues,50);
 });
+
+test("B05: creación idéntica y UUID inversos respetan la secuencia financiera",()=>{
+    const primero={...a,id:"ffffffff-ffff-ffff-ffff-ffffffffffff",ordenCobro:1};
+    const segundo={...b,id:"00000000-0000-0000-0000-000000000001",creadoEn:a.creadoEn,ordenCobro:2};
+    for(const filas of [[primero,segundo],[segundo,primero]]) {
+        const r=calcularSaldosAbono({total:100,abonado:70,saldo:30},segundo,filas);
+        assert.equal(r.saldoAntes,40);assert.equal(r.saldoDespues,30);
+    }
+});
+test("B05: histórico sin secuencia usa hora completa cuando coincide creado_en",()=>{
+    const primero={...a,id:"Z",hora:"10:00:00.000001"};
+    const segundo={...b,id:"A",hora:"10:00:00.000002",creadoEn:a.creadoEn};
+    const r=calcularSaldosAbono({total:100,abonado:70,saldo:30},segundo,[segundo,primero]);
+    assert.equal(r.saldoAntes,40);assert.equal(r.saldoDespues,30);
+});
+test("B05: abonos históricos preceden a nuevos aun con fecha retroactiva",()=>{
+    const nuevo={...b,fecha:"2019-01-01",ordenCobro:1};
+    const r=calcularSaldosAbono({total:100,abonado:70,saldo:30},nuevo,[nuevo,a]);
+    assert.equal(r.saldoAntes,40);assert.equal(r.saldoDespues,30);
+});

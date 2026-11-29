@@ -38,14 +38,16 @@ before(async () => {
     const ruta = `${clinica}/${paciente}/ensayo.pdf`;
     await db.query("insert into documentos_pacientes(clinica_id,paciente_id,nombre_archivo,tipo_archivo,tamano_bytes,storage_bucket,storage_path) values($1,$2,'ensayo.pdf','application/pdf',$3,'documentos-pacientes',$4)", [clinica, paciente, documento.length, ruta]);
     await db.query("insert into storage.objects(bucket_id,name) values('documentos-pacientes',$1)", [ruta]);
-    await db.query("select ejecutar_operacion_clinica('venta.registrar',$1::jsonb,$2)", [JSON.stringify({ paciente_id: paciente, cliente_nombre: "Paciente ficticio", concepto: "Prueba", total: 100, efectivo: 40, credito: 60 }), randomUUID()]);
+    const venta=(await db.query("select ejecutar_operacion_clinica('venta.registrar',$1::jsonb,$2) as r", [JSON.stringify({ paciente_id: paciente, cliente_nombre: "Paciente ficticio", concepto: "Prueba", total: 100, efectivo: 40, credito: 60 }), randomUUID()])).rows[0].r;
+    await db.query("select ejecutar_operacion_clinica('abono.cobrar',$1::jsonb,$2)",[JSON.stringify({cuenta_id:venta.cuenta.id,efectivo:10}),randomUUID()]);
     copia = (await auxiliar().crearRespaldoSupabase("Clínica ficticia")).respaldo;
 });
 after(async () => { await db?.close(); });
 
 test("El respaldo real del auxiliar contiene todas las filas, el ledger y el PDF", async () => {
     assert.equal(copia.items.length, 34); assert.equal(copia.items.find(i => i.tabla === "pacientes").registros, 1502);
-    assert.equal(copia.items.find(i => i.tabla === "solicitudes_operacion").registros, 1);
+    assert.equal(copia.items.find(i => i.tabla === "solicitudes_operacion").registros, 2);
+    assert.equal(copia.items.find(i => i.tabla === "abonos_cuentas_cobrar").datos[0].orden_cobro, 1);
     assert.equal(copia.archivos.length, 1); assert.equal(copia.archivos[0].bytes, documento.length);
     assert.equal((await formato.validarArchivoRespaldoSupabase(copia)).valido, true);
     assert.equal(Number((await db.query("select count(*) as n from clinica_privada.respaldo_sesiones")).rows[0].n), 0);
@@ -58,6 +60,14 @@ test("El ensayo restaura tablas, referencias, saldos y archivos en una base aisl
     const resultado = await ensayarRestauracion(copia);
     assert.equal(resultado.registrosRestaurados, copia.totalRegistros); assert.equal(resultado.archivosRestaurados, 1);
     assert.ok(resultado.referenciasVerificadas > 100);
+});
+
+test("B05: una copia v3 anterior sin orden_cobro sigue siendo restaurable",async()=>{
+    const r=structuredClone(copia);delete r.integridad;
+    for(const a of r.items.find(i=>i.tabla==="abonos_cuentas_cobrar").datos) delete a.orden_cobro;
+    for(const a of r.items.find(i=>i.tabla==="solicitudes_operacion").datos) if(a.resultado?.abono) delete a.resultado.abono.orden_cobro;
+    const resultado=await ensayarRestauracion(await formato.sellarRespaldo(r));
+    assert.equal(resultado.registrosRestaurados,r.totalRegistros);
 });
 test("Una referencia ausente falla durante la restauración aunque los conteos y las huellas sean válidos", async () => {
     const r = structuredClone(copia); const cuentas = r.items.find(i => i.tabla === "cuentas_cobrar");
