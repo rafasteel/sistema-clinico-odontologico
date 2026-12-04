@@ -21,6 +21,7 @@ export type VentaSupabase = {
     hora: string;
 
     tipo_cobro: string;
+    tratamiento_id: string | null;
     cita_id: string | null;
     paciente_id: string | null;
 
@@ -120,6 +121,7 @@ export type FormularioVentaSupabase = {
     hora?: string;
 
     tipo_cobro?: string;
+    tratamiento_id?: string | null;
     cita_id?: string | null;
     paciente_id?: string | null;
 

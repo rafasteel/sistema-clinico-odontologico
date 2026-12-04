@@ -4,6 +4,7 @@ import { useCargaInicial } from "@/hooks/useCargaInicial";
 import { resumirVentas, esAbonoVenta } from "@/lib/resumenFinanciero";
 import Link from "next/link";
 import { FormEvent, useMemo, useState } from "react";
+import { listarTratamientosCobroSupabase, type TratamientoCobro } from "@/lib/supabase/tratamientosCobro";
 import {
     BadgeDollarSign,
     Banknote,
@@ -57,6 +58,7 @@ type UsuarioSistema = {
 
 type Cita = {
     id: string;
+    tratamientoId: string;
     pacienteId: string;
     pacienteNombre: string;
     doctorId: string;
@@ -150,6 +152,7 @@ type Producto = {
 
 type FormularioCaja = {
     citaId: string;
+    tratamientoId: string;
     pacienteId: string;
     clienteNombre: string;
     tipoCobro: string;
@@ -176,6 +179,7 @@ type FormularioAbono = {
 
 const formularioCajaVacio: FormularioCaja = {
     citaId: "",
+    tratamientoId: "",
     pacienteId: "",
     clienteNombre: "",
     tipoCobro: "Consulta",
@@ -252,6 +256,7 @@ function colorEstadoCuenta(estado: EstadoCuentaCobrarSupabase) {
 function convertirCita(cita: CitaCobroSupabase): Cita {
     return {
         id: cita.id,
+        tratamientoId: cita.tratamiento_id || "",
         pacienteId: cita.paciente_id || "",
         pacienteNombre: cita.paciente_nombre || "",
         doctorId: cita.doctor_id || "",
@@ -350,6 +355,7 @@ export default function CajaPage() {
     const [modalCobroAbierto, setModalCobroAbierto] = useState(false);
     const [modalAbonoAbierto, setModalAbonoAbierto] = useState(false);
     const [cargando, setCargando] = useState(true);
+    const [tratamientosCobro, setTratamientosCobro] = useState<TratamientoCobro[]>([]);
     const [guardando, setGuardando] = useState(false);
     const [error, setError] = useState("");
 
@@ -396,17 +402,20 @@ export default function CajaPage() {
                 ventasSupabase,
                 cuentasSupabase,
                 productosSupabase,
+                tratamientosSupabase,
             ] = await Promise.all([
                 listarCitasCobroSupabase(),
                 listarVentasSupabase(),
                 listarCuentasCobrarSupabase(),
                 listarProductosActivosVentaSupabase(),
+                listarTratamientosCobroSupabase(),
             ]);
 
             setCitas(citasSupabase.map(convertirCita));
             setVentas(ventasSupabase.map(convertirVenta));
             setCuentas(cuentasSupabase.map(convertirCuenta));
             setProductos(productosSupabase.map(convertirProducto));
+            setTratamientosCobro(tratamientosSupabase);
         } catch (errorActual) {
             const mensaje =
                 errorActual instanceof Error
@@ -428,6 +437,7 @@ export default function CajaPage() {
         setFormulario((datosActuales) => ({
             ...datosActuales,
             [campo]: valor,
+            ...(campo === "tipoCobro" && valor === "Producto" ? { tratamientoId: "", citaId: "", pacienteId: "" } : {}),
         }));
     }
 
@@ -439,6 +449,7 @@ export default function CajaPage() {
             setFormulario((datosActuales) => ({
                 ...datosActuales,
                 citaId: "",
+                tratamientoId: "",
                 pacienteId: "",
                 clienteNombre: "",
                 concepto: "",
@@ -454,6 +465,7 @@ export default function CajaPage() {
         setFormulario((datosActuales) => ({
             ...datosActuales,
             citaId: cita.id,
+            tratamientoId: cita.tratamientoId,
             pacienteId: cita.pacienteId,
             clienteNombre: cita.pacienteNombre,
             tipoCobro: "Tratamiento",
@@ -481,6 +493,7 @@ export default function CajaPage() {
         setFormulario((datosActuales) => ({
             ...datosActuales,
             citaId: "",
+            tratamientoId: "",
             pacienteId: "",
             tipoCobro: "Producto",
             productoId: producto.id,
@@ -543,6 +556,15 @@ export default function CajaPage() {
 
     const citaSeleccionadaCobro =
         citas.find((item) => item.id === formulario.citaId) || null;
+
+    const tratamientoCobroSeleccionado = tratamientosCobro.find(t => t.id === formulario.tratamientoId);
+    function seleccionarTratamientoCobro(id: string) {
+        const t = tratamientosCobro.find(item => item.id === id);
+        setFormulario(actual => ({ ...actual, tratamientoId: id, citaId: "", pacienteId: t?.paciente_id || "", clienteNombre: t?.paciente_nombre || "",
+            tipoCobro: t ? "Tratamiento" : "Consulta", concepto: t?.nombre || "", total: t ? String(t.por_facturar) : "",
+            efectivo: "", tarjeta: "", transferencia: "", credito: "", productoId: "" }));
+        setBusquedaCitaCobro("");
+    }
 
     const citasPendientesCobro = useMemo(() => {
         return citas.filter((cita) => {
@@ -646,6 +668,7 @@ export default function CajaPage() {
             await registrarVentaSupabase({
                 tipo_cobro: formulario.tipoCobro,
                 cita_id: formulario.citaId || null,
+                tratamiento_id: formulario.tratamientoId || null,
                 paciente_id: formulario.pacienteId || null,
                 cliente_nombre:
                     formulario.clienteNombre.trim() ||
@@ -1652,6 +1675,18 @@ export default function CajaPage() {
                                             />
                                         </div>
                                     </div>
+
+                                    {formulario.tipoCobro !== "Producto" && (
+                                        <div className="rounded-2xl bg-teal-50 p-4">
+                                            <label htmlFor="tratamiento-cobro" className="mb-2 block text-xs font-bold text-slate-700">Tratamiento vinculado</label>
+                                            <select id="tratamiento-cobro" value={formulario.tratamientoId} disabled={!!citaSeleccionadaCobro?.tratamientoId} onChange={event => seleccionarTratamientoCobro(event.target.value)} className="w-full rounded-xl border border-slate-200 bg-white p-3 text-sm">
+                                                <option value="">Sin tratamiento vinculado</option>
+                                                {tratamientosCobro.map(t => <option key={t.id} value={t.id}>{t.paciente_nombre} · {t.nombre}</option>)}
+                                            </select>
+                                            <p className="mt-2 text-xs text-slate-600">Los cobros vinculados actualizan el abonado del tratamiento. Para pagar una deuda ya registrada, usá Abonar en su cuenta.</p>
+                                            {tratamientoCobroSeleccionado && <p className="mt-2 text-xs font-semibold text-teal-900">Abonado: {formatoMoneda(Number(tratamientoCobroSeleccionado.abonado), configuracion.simboloMoneda)} · Pendiente de facturar: {formatoMoneda(Number(tratamientoCobroSeleccionado.por_facturar), configuracion.simboloMoneda)}{Number(tratamientoCobroSeleccionado.abonado_historico) > 0 ? " · Incluye un importe histórico anterior a Caja" : ""}</p>}
+                                        </div>
+                                    )}
 
                                     {formulario.tipoCobro === "Producto" && (
                                         <div className="rounded-3xl border border-teal-100 bg-teal-50/60 p-5">

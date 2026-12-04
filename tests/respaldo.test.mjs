@@ -38,7 +38,8 @@ before(async () => {
     const ruta = `${clinica}/${paciente}/ensayo.pdf`;
     await db.query("insert into documentos_pacientes(clinica_id,paciente_id,nombre_archivo,tipo_archivo,tamano_bytes,storage_bucket,storage_path) values($1,$2,'ensayo.pdf','application/pdf',$3,'documentos-pacientes',$4)", [clinica, paciente, documento.length, ruta]);
     await db.query("insert into storage.objects(bucket_id,name) values('documentos-pacientes',$1)", [ruta]);
-    const venta=(await db.query("select ejecutar_operacion_clinica('venta.registrar',$1::jsonb,$2) as r", [JSON.stringify({ paciente_id: paciente, cliente_nombre: "Paciente ficticio", concepto: "Prueba", total: 100, efectivo: 40, credito: 60 }), randomUUID()])).rows[0].r;
+    const tratamiento=(await db.query("select ejecutar_operacion_clinica('tratamiento.crear',$1::jsonb,$2) as r",[{paciente_id:paciente,nombre:'Plan ficticio',total:100},randomUUID()])).rows[0].r;
+    const venta=(await db.query("select ejecutar_operacion_clinica('venta.registrar',$1::jsonb,$2) as r", [JSON.stringify({ paciente_id: paciente, tratamiento_id: tratamiento.id, cliente_nombre: "Paciente ficticio", concepto: "Prueba", total: 100, efectivo: 40, credito: 60 }), randomUUID()])).rows[0].r;
     await db.query("select ejecutar_operacion_clinica('abono.cobrar',$1::jsonb,$2)",[JSON.stringify({cuenta_id:venta.cuenta.id,efectivo:10}),randomUUID()]);
     copia = (await auxiliar().crearRespaldoSupabase("Clínica ficticia")).respaldo;
 });
@@ -46,7 +47,8 @@ after(async () => { await db?.close(); });
 
 test("El respaldo real del auxiliar contiene todas las filas, el ledger y el PDF", async () => {
     assert.equal(copia.items.length, 34); assert.equal(copia.items.find(i => i.tabla === "pacientes").registros, 1502);
-    assert.equal(copia.items.find(i => i.tabla === "solicitudes_operacion").registros, 2);
+    assert.equal(copia.items.find(i => i.tabla === "solicitudes_operacion").registros, 3);
+    assert.equal(copia.items.find(i => i.tabla === "tratamientos").datos[0].abonado, 50);
     assert.equal(copia.items.find(i => i.tabla === "abonos_cuentas_cobrar").datos[0].orden_cobro, 1);
     assert.equal(copia.archivos.length, 1); assert.equal(copia.archivos[0].bytes, documento.length);
     assert.equal((await formato.validarArchivoRespaldoSupabase(copia)).valido, true);
@@ -74,6 +76,15 @@ test("B03: copias v3 anteriores sin estados de eliminación siguen siendo restau
     const r=structuredClone(copia);delete r.integridad;
     for(const d of r.items.find(i=>i.tabla==='documentos_pacientes').datos){delete d.estado_documento;delete d.eliminacion_solicitada_en;delete d.eliminado_en;}
     assert.equal((await ensayarRestauracion(await formato.sellarRespaldo(r))).registrosRestaurados,r.totalRegistros);
+});
+
+test('B07: una copia v3 anterior conserva su abonado como histórico sin inventar vínculos',async()=>{
+    const r=structuredClone(copia);delete r.integridad;
+    for(const v of r.items.find(i=>i.tabla==='ventas').datos)delete v.tratamiento_id;
+    for(const t of r.items.find(i=>i.tabla==='tratamientos').datos)delete t.abonado_historico;
+    const l=r.items.find(i=>i.tabla==='solicitudes_operacion');l.datos=l.datos.filter(d=>d.operacion!=='tratamiento.crear');l.registros--;r.totalRegistros--;
+    for(const d of l.datos)if(d.resultado?.venta)delete d.resultado.venta.tratamiento_id;
+    const resultado=await ensayarRestauracion(await formato.sellarRespaldo(r));assert.equal(resultado.registrosRestaurados,r.totalRegistros);
 });
 for(const estado of ['Eliminacion pendiente','Eliminado']) test(`B03: respaldo y restauración conservan ${estado} sin archivo`,async()=>{
     const r=structuredClone(copia);delete r.integridad;r.archivos=[];

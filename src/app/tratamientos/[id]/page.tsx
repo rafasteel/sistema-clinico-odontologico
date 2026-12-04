@@ -43,6 +43,7 @@ type Tratamiento = {
     descripcion: string;
     total: number;
     abonado: number;
+    abonadoHistorico: number;
     estado: "Planificado" | "En proceso" | "Completado" | "Suspendido";
 };
 
@@ -187,6 +188,7 @@ function convertirTratamiento(data: Registro): Tratamiento {
             data.montoAbonado ||
             data.pagado
         ),
+        abonadoHistorico: numero(data.abonado_historico),
         estado: normalizarEstadoTratamiento(data.estado),
     };
 }
@@ -652,6 +654,7 @@ export default function TratamientoImprimiblePage() {
                             Avance financiero registrado: {porcentajePagado.toFixed(0)}%
                             abonado del total del tratamiento.
                         </p>
+                        {tratamiento.abonadoHistorico > 0 && <p className="print-small mt-2 text-[10px] leading-4 text-slate-600">Incluye {formatoMoneda(tratamiento.abonadoHistorico, configuracion.simboloMoneda)} registrados antes de la vinculación con Caja; ese importe no representa un cobro nuevo.</p>}
                     </div>
 
                     <div className="rounded-xl border border-slate-400 print:rounded-none print-border">

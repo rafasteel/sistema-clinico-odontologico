@@ -166,7 +166,7 @@ export async function reagendarCitaSupabase(id: string, fecha: string, hora: str
 export async function cancelarCitaSupabase(id: string, observaciones?: string) {
     return actualizarCitaSupabase(id, { estado: "Cancelada", observaciones });
 }
-export type CitaCobroSupabase = Pick<CitaSupabase, "id" | "paciente_id" | "doctor_id" | "servicio_id" | "paciente_nombre" | "doctor_nombre" | "servicio_nombre" | "costo" | "fecha" | "hora" | "estado" | "recurrencia" | "creado_en">;
+export type CitaCobroSupabase = Pick<CitaSupabase, "id" | "paciente_id" | "doctor_id" | "servicio_id" | "paciente_nombre" | "doctor_nombre" | "servicio_nombre" | "costo" | "fecha" | "hora" | "estado" | "recurrencia" | "creado_en" | "tratamiento_id">;
 export async function listarCitasCobroSupabase(): Promise<CitaCobroSupabase[]> {
     const { data, error } = await crearClienteSupabase().rpc("listar_citas_cobro");
     if (error) throw new Error(error.message);

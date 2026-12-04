@@ -13,6 +13,8 @@ function filasCompatibles(item) {
     return item.datos.map(fila => {
         if (item.tabla === "abonos_cuentas_cobrar") return { orden_cobro: null, ...fila };
         if (item.tabla === "documentos_pacientes") return { estado_documento: "Activo", eliminacion_solicitada_en: null, eliminado_en: null, ...fila };
+        if (item.tabla === "ventas") return { tratamiento_id: null, ...fila };
+        if (item.tabla === "tratamientos") return { abonado_historico: fila.abonado ?? 0, ...fila };
         return fila;
     });
 }

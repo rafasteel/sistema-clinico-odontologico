@@ -1,0 +1,80 @@
+-- Fixtures aislados. Ejecutar completo: todas las escrituras se revierten.
+begin;
+create temporary table b5_ids(nombre text primary key,id uuid default gen_random_uuid());
+create temporary table b5_datos(nombre text primary key,datos jsonb);
+create temporary table b5_resultados(nombre text);
+grant select on b5_ids to authenticated;
+grant all on b5_datos,b5_resultados to authenticated;
+create function pg_temp.id(text) returns uuid language sql stable as $$select id from pg_temp.b5_ids where nombre=$1;$$;
+create function pg_temp.dato(text) returns jsonb language sql stable as $$select datos from pg_temp.b5_datos where nombre=$1;$$;
+create function pg_temp.comprobar(ok boolean,nombre text) returns void language plpgsql as $$
+begin if ok is distinct from true then raise exception 'FALLO: %',nombre;end if;insert into pg_temp.b5_resultados values(nombre);end;$$;
+create function pg_temp.denegado(q text,codigo text,nombre text) returns void language plpgsql as $$
+declare rechazo boolean:=false;begin begin execute q;exception when others then if sqlstate<>codigo then raise;end if;rechazo:=true;end;perform pg_temp.comprobar(rechazo,nombre);end;$$;
+create function pg_temp.operar(op text,d jsonb,solicitud uuid default gen_random_uuid()) returns jsonb language sql as $$select ejecutar_operacion_clinica(op,d,solicitud);$$;
+create function pg_temp.tratamiento() returns jsonb language sql as $$select pg_temp.operar('tratamiento.crear',jsonb_build_object('paciente_id',pg_temp.id('paciente'),'nombre','Plan B07','total',100,'descripcion','Confidencial B07'));$$;
+create function pg_temp.venta(d jsonb default '{}',solicitud uuid default gen_random_uuid()) returns jsonb language sql as $$
+select pg_temp.operar('venta.registrar',jsonb_build_object('paciente_id',pg_temp.id('paciente'),'cliente_nombre','Fixture','concepto','B05','total',100,'efectivo',40,'credito',60)||d,solicitud);$$;
+insert into b5_ids(nombre) select unnest(array['clinica','otra','auth','perfil','paciente','ajeno','cancelada','ausente','cita','solicitud','rechazo']);
+insert into public.clinicas(id,nombre,fecha_vencimiento) values(pg_temp.id('clinica'),'Fixture B06/B07','2099-01-01'),(pg_temp.id('otra'),'Fixture ajena','2099-01-01');
+insert into auth.users(id,email) values(pg_temp.id('auth'),pg_temp.id('auth')||'@b05.invalid');
+insert into public.usuarios_perfiles(id,auth_user_id,clinica_id,nombre,usuario,correo,rol) values(pg_temp.id('perfil'),pg_temp.id('auth'),pg_temp.id('clinica'),'Autor B05','b05',pg_temp.id('auth')||'@b05.invalid','ADMIN');
+insert into public.pacientes(id,clinica_id,nombre) values(pg_temp.id('paciente'),pg_temp.id('clinica'),'Paciente B05'),(pg_temp.id('ajeno'),pg_temp.id('otra'),'Ajeno');
+insert into public.citas(id,clinica_id,paciente_id,fecha,hora,estado) values
+(pg_temp.id('cancelada'),pg_temp.id('clinica'),pg_temp.id('paciente'),'2028-01-03','09:00','Cancelada'),
+(pg_temp.id('ausente'),pg_temp.id('clinica'),pg_temp.id('paciente'),'2028-01-03','09:00','No asistió'),
+(pg_temp.id('cita'),pg_temp.id('clinica'),pg_temp.id('paciente'),'2028-01-03','09:00','Programada');
+select set_config('request.jwt.claim.sub',pg_temp.id('auth')::text,true);
+set local role authenticated;
+select pg_temp.denegado($q$select pg_temp.venta(jsonb_build_object('cita_id',pg_temp.id('cancelada')),pg_temp.id('rechazo'))$q$,'22023','B06: cita cancelada no se cobra');
+select pg_temp.denegado($q$select pg_temp.venta(jsonb_build_object('cita_id',pg_temp.id('ausente')))$q$,'22023','B06: No asistió no se cobra');
+select pg_temp.comprobar((select count(*)=0 from ventas where clinica_id=pg_temp.id('clinica')),'B06: rechazo sin venta parcial');
+select pg_temp.comprobar((select estado='Cancelada' from citas where id=pg_temp.id('cancelada')),'B06: conserva cancelación');
+select pg_temp.comprobar((select estado='No asistió' from citas where id=pg_temp.id('ausente')),'B06: conserva ausencia');
+insert into b5_datos values('tratamiento',pg_temp.tratamiento());
+select pg_temp.comprobar((pg_temp.dato('tratamiento')->>'abonado')::numeric=0 and (pg_temp.dato('tratamiento')->>'abonado_historico')::numeric=0,'B07: nuevo plan sin pago inventado');
+select pg_temp.denegado($q$select pg_temp.operar('tratamiento.crear',jsonb_build_object('paciente_id',pg_temp.id('paciente'),'nombre','Inválido','total',100,'abonado',20))$q$,'22023','B07: abonado manual rechazado');
+select pg_temp.denegado($q$update tratamientos set abonado=50 where id=(pg_temp.dato('tratamiento')->>'id')::uuid$q$,'42501','B07: edición directa de abonado revocada');
+select pg_temp.denegado($q$select pg_temp.venta(jsonb_build_object('tratamiento_id',pg_temp.dato('tratamiento')->>'id','paciente_id',pg_temp.id('ajeno')))$q$,'42501','B07: paciente ajeno rechazado');
+reset role;
+update public.citas set tratamiento_id=(pg_temp.dato('tratamiento')->>'id')::uuid where id=pg_temp.id('cita');
+set local role authenticated;
+insert into b5_datos values('venta',pg_temp.venta(jsonb_build_object('cita_id',pg_temp.id('cita')),pg_temp.id('solicitud')));
+select pg_temp.comprobar(pg_temp.venta(jsonb_build_object('cita_id',pg_temp.id('cita')),pg_temp.id('solicitud'))=pg_temp.dato('venta'),'B07: reintento conserva venta y cuenta');
+select pg_temp.comprobar(pg_temp.dato('venta')->'venta'->>'tratamiento_id'=pg_temp.dato('tratamiento')->>'id','B07: cita vincula tratamiento automáticamente');
+select pg_temp.comprobar((select abonado=40 from tratamientos where id=(pg_temp.dato('tratamiento')->>'id')::uuid),'B07: pago inicial sincronizado');
+select pg_temp.comprobar((select estado='Atendida' from citas where id=pg_temp.id('cita')),'B06: crédito pendiente conserva Atendida');
+select pg_temp.denegado($q$select pg_temp.operar('cita.actualizar',jsonb_build_object('id',pg_temp.id('cita'),'estado','Cancelada'))$q$,'PT409','B06: no cancela una cita con venta activa');
+select pg_temp.denegado($q$select pg_temp.venta(jsonb_build_object('tratamiento_id',pg_temp.dato('tratamiento')->>'id','total',1,'efectivo',1,'credito',0))$q$,'22023','B07: no refactura una deuda ya reservada');
+insert into b5_datos values('abono',pg_temp.operar('abono.cobrar',jsonb_build_object('cuenta_id',pg_temp.dato('venta')->'cuenta'->>'id','efectivo',60)));
+select pg_temp.comprobar((select abonado=100 from tratamientos where id=(pg_temp.dato('tratamiento')->>'id')::uuid),'B07: abono completa el pago del plan');
+select pg_temp.comprobar((select estado='Cobrada' from citas where id=pg_temp.id('cita')),'B06: saldo cero marca Cobrada');
+select pg_temp.operar('abono.anular',jsonb_build_object('id',pg_temp.dato('abono')->'abono'->>'id'));
+select pg_temp.comprobar((select abonado=40 from tratamientos where id=(pg_temp.dato('tratamiento')->>'id')::uuid),'B07: anular abono revierte importe clínico');
+select pg_temp.comprobar((select estado='Atendida' from citas where id=pg_temp.id('cita')),'B06: anular último abono restaura Atendida');
+select pg_temp.operar('venta.anular',jsonb_build_object('id',pg_temp.dato('venta')->'venta'->>'id'));
+select pg_temp.comprobar((select abonado=0 from tratamientos where id=(pg_temp.dato('tratamiento')->>'id')::uuid),'B07: anular origen restaura abonado inicial');
+select pg_temp.comprobar((select (x->>'por_facturar')::numeric=100 from jsonb_array_elements(public.listar_tratamientos_cobro()) x where x->>'id'=pg_temp.dato('tratamiento')->>'id'),'B07: importe disponible restaurado');
+reset role;
+update public.usuarios_perfiles set rol='CAJA' where id=pg_temp.id('perfil');
+set local role authenticated;
+select pg_temp.comprobar(public.listar_tratamientos_cobro()::text not like '%Confidencial B07%','B07: Caja no obtiene descripción clínica');
+select pg_temp.denegado($q$select pg_temp.tratamiento()$q$,'42501','B07: Caja no crea planes clínicos');
+reset role;
+update public.usuarios_perfiles set rol='DOCTOR' where id=pg_temp.id('perfil');
+set local role authenticated;
+select pg_temp.comprobar(pg_temp.operar('tratamiento.estado',jsonb_build_object('id',pg_temp.dato('tratamiento')->>'id','estado','En proceso'))->>'estado'='En proceso','B07: Doctor conserva gestión clínica');
+select pg_temp.denegado($q$select public.listar_tratamientos_cobro()$q$,'42501','B07: Doctor no obtiene selección de cobros');
+select pg_temp.denegado($q$select pg_temp.venta()$q$,'42501','B07: Doctor no cobra');
+reset role;
+update public.usuarios_perfiles set rol='ADMIN' where id=pg_temp.id('perfil');
+update public.clinicas set estado='Suspendida' where id=pg_temp.id('clinica');
+set local role authenticated;
+select pg_temp.denegado($q$select pg_temp.tratamiento()$q$,'42501','B07: licencia bloquea creación');
+select pg_temp.denegado($q$select public.listar_tratamientos_cobro()$q$,'42501','B07: licencia bloquea selección de cobro');
+reset role;
+select pg_temp.comprobar(not has_function_privilege('anon','public.listar_tratamientos_cobro()','execute'),'B07: anónimo sin selección financiera');
+select pg_temp.comprobar(not has_function_privilege('service_role','public.listar_tratamientos_cobro()','execute'),'B07: selección exige identidad de usuario');
+select pg_temp.comprobar(not has_function_privilege('authenticated','clinica_privada.venta_antes_segunda5(public.usuarios_perfiles,jsonb,boolean)','execute'),'B06: motor anterior no se invoca directamente');
+select count(*) as pruebas_correctas from b5_resultados;
+rollback;

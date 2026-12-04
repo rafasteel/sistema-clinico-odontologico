@@ -191,7 +191,6 @@ type FormularioTratamiento = {
     nombre: string;
     descripcion: string;
     total: string;
-    abonado: string;
     estado: "Planificado" | "En proceso" | "Completado" | "Suspendido";
 };
 
@@ -216,7 +215,6 @@ const formularioTratamientoVacio: FormularioTratamiento = {
     nombre: "",
     descripcion: "",
     total: "",
-    abonado: "",
     estado: "Planificado",
 };
 
@@ -695,7 +693,6 @@ export default function PerfilPacientePage() {
                 nombre: formularioTratamiento.nombre.trim(),
                 descripcion: formularioTratamiento.descripcion.trim(),
                 total: numero(formularioTratamiento.total),
-                abonado: numero(formularioTratamiento.abonado),
                 estado: formularioTratamiento.estado,
             });
 
@@ -1400,6 +1397,7 @@ export default function PerfilPacientePage() {
                             <div className="grid gap-4 md:grid-cols-3">
                                 <input
                                     value={formularioTratamiento.total}
+                                    min="0" step="0.01"
                                     onChange={(event) =>
                                         actualizarTratamiento("total", event.target.value)
                                     }
@@ -1408,15 +1406,7 @@ export default function PerfilPacientePage() {
                                     className="w-full rounded-2xl border border-slate-200 bg-white px-4 py-3 text-[13px] font-medium outline-none focus:border-teal-400 focus:ring-4 focus:ring-teal-100"
                                 />
 
-                                <input
-                                    value={formularioTratamiento.abonado}
-                                    onChange={(event) =>
-                                        actualizarTratamiento("abonado", event.target.value)
-                                    }
-                                    type="number"
-                                    placeholder="Abonado"
-                                    className="w-full rounded-2xl border border-slate-200 bg-white px-4 py-3 text-[13px] font-medium outline-none focus:border-teal-400 focus:ring-4 focus:ring-teal-100"
-                                />
+                                <p className="rounded-2xl bg-teal-50 p-3 text-xs text-teal-800">Los pagos se registran en Caja y actualizan automáticamente el abonado de este tratamiento.</p>
 
                                 <select
                                     value={formularioTratamiento.estado}

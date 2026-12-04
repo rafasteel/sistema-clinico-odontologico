@@ -1,5 +1,6 @@
 import { crearClienteSupabase } from "@/lib/supabase/client";
 import { obtenerPerfilActual } from "@/lib/supabase/perfil";
+import { ejecutarOperacionClinica } from "@/lib/supabase/operaciones";
 
 export type EstadoNotaClinica = "Activa" | "Anulada";
 export type EstadoTratamiento =
@@ -38,6 +39,7 @@ export type TratamientoSupabase = {
     descripcion: string;
     total: number;
     abonado: number;
+    abonado_historico: number;
     estado: EstadoTratamiento;
     creado_por: string | null;
     creado_en: string;
@@ -97,14 +99,6 @@ export type FormularioRecetaSupabase = {
 
 function texto(valor: unknown) {
     return String(valor || "").trim();
-}
-
-function numero(valor: unknown, valorInicial = 0) {
-    const convertido = Number(valor);
-
-    if (Number.isNaN(convertido)) return valorInicial;
-
-    return convertido;
 }
 
 function fechaONull(valor: unknown) {
@@ -234,67 +228,16 @@ export async function listarTratamientosPacienteSupabase(pacienteId: string) {
     return (data || []) as TratamientoSupabase[];
 }
 
-export async function crearTratamientoSupabase(
-    formulario: FormularioTratamientoSupabase
-) {
-    const supabase = crearClienteSupabase();
-    const { perfil, clinicaId } = await obtenerContextoClinica();
-
-    const pacienteId = texto(formulario.paciente_id);
-    const nombre = texto(formulario.nombre);
-    const total = Math.max(0, numero(formulario.total, 0));
-    const abonado = Math.max(0, numero(formulario.abonado, 0));
-
-    if (!pacienteId) {
-        throw new Error("No se recibió el paciente.");
-    }
-
-    if (!nombre) {
-        throw new Error("El nombre del tratamiento es obligatorio.");
-    }
-
-    if (abonado > total) {
-        throw new Error("El abonado no puede ser mayor que el total.");
-    }
-
-    const { data, error } = await supabase
-        .from("tratamientos")
-        .insert({
-            clinica_id: clinicaId,
-            paciente_id: pacienteId,
-            nombre,
-            descripcion: texto(formulario.descripcion),
-            total,
-            abonado,
-            estado: formulario.estado || "Planificado",
-            creado_por: perfil.id,
-        })
-        .select("*")
-        .single();
-
-    if (error) throw new Error(error.message);
-
-    return data as TratamientoSupabase;
+export async function crearTratamientoSupabase(formulario: FormularioTratamientoSupabase) {
+    return ejecutarOperacionClinica<TratamientoSupabase>("tratamiento.crear", {
+        paciente_id: texto(formulario.paciente_id), nombre: texto(formulario.nombre),
+        descripcion: texto(formulario.descripcion), total: formulario.total ?? 0,
+        abonado: formulario.abonado ?? 0, estado: formulario.estado || "Planificado",
+    });
 }
 
-export async function cambiarEstadoTratamientoSupabase(
-    id: string,
-    estado: EstadoTratamiento
-) {
-    const supabase = crearClienteSupabase();
-    const { clinicaId } = await obtenerContextoClinica();
-
-    const { data, error } = await supabase
-        .from("tratamientos")
-        .update({ estado })
-        .eq("id", id)
-        .eq("clinica_id", clinicaId)
-        .select("*")
-        .single();
-
-    if (error) throw new Error(error.message);
-
-    return data as TratamientoSupabase;
+export async function cambiarEstadoTratamientoSupabase(id: string, estado: EstadoTratamiento) {
+    return ejecutarOperacionClinica<TratamientoSupabase>("tratamiento.estado", { id, estado });
 }
 
 export async function listarRecetasPacienteSupabase(pacienteId: string) {
