@@ -35,6 +35,9 @@ export type DocumentoPacienteSupabase = {
     creado_por: string | null;
     creado_en: string;
     actualizado_en: string;
+    estado_documento: "Activo" | "Eliminacion pendiente" | "Eliminado";
+    eliminacion_solicitada_en: string | null;
+    eliminado_en: string | null;
 
     url_firmada?: string;
 };
@@ -118,6 +121,9 @@ async function obtenerNombrePaciente(pacienteId: string) {
 }
 
 async function agregarUrlFirmada(documento: DocumentoPacienteSupabase) {
+    if (documento.estado_documento && documento.estado_documento !== "Activo") {
+        return { ...documento, url_firmada: "" };
+    }
     const supabase = crearClienteSupabase();
 
     const { data } = await supabase.storage
@@ -143,6 +149,7 @@ export async function listarDocumentosPacienteSupabase(pacienteId: string) {
         .select("*")
         .eq("clinica_id", clinicaId)
         .eq("paciente_id", pacienteId)
+        .neq("estado_documento", "Eliminado")
         .order("fecha", { ascending: false })
         .order("hora", { ascending: false });
 
@@ -159,6 +166,7 @@ export async function listarDocumentosSupabase() {
         .from("documentos_pacientes")
         .select("*")
         .eq("clinica_id", clinicaId)
+        .eq("estado_documento", "Activo")
         .order("fecha", { ascending: false })
         .order("hora", { ascending: false });
 
@@ -176,6 +184,7 @@ export async function obtenerDocumentoPacienteSupabase(id: string) {
         .select("*")
         .eq("clinica_id", clinicaId)
         .eq("id", id)
+        .eq("estado_documento", "Activo")
         .maybeSingle();
 
     if (error) throw new Error(error.message);
@@ -283,36 +292,36 @@ export async function subirDocumentoPacienteSupabase(
     return agregarUrlFirmada(documentoData as DocumentoPacienteSupabase);
 }
 
-export async function eliminarDocumentoPacienteSupabase(id: string) {
-    const supabase = crearClienteSupabase();
-    const { clinicaId } = await obtenerContextoClinica();
-
-    const { data: documentoData, error: errorSelect } = await supabase
-        .from("documentos_pacientes")
-        .select("*")
-        .eq("clinica_id", clinicaId)
-        .eq("id", id)
-        .single();
-
-    if (errorSelect) throw new Error(errorSelect.message);
-    if (!documentoData) throw new Error("El documento no existe o no tenés permiso para eliminarlo.");
-
-    const documento = documentoData as DocumentoPacienteSupabase;
-
-    const { error: errorStorage } = await supabase.storage
-        .from(documento.storage_bucket || BUCKET_DOCUMENTOS_PACIENTES)
-        .remove([documento.storage_path]);
-
-    if (errorStorage) throw new Error(errorStorage.message);
-
-    const { data: eliminado, error: errorDelete } = await supabase
-        .from("documentos_pacientes")
-        .delete()
-        .eq("clinica_id", clinicaId)
-        .eq("id", id)
-        .select("id")
-        .single();
-
-    if (errorDelete) throw new Error(errorDelete.message);
-    if (!eliminado) throw new Error("No se eliminó el documento. Verificá tus permisos.");
+// El ID del documento identifica también los reintentos, incluso tras recargar.
+// La base verifica autorización y existencia real del objeto al cerrar.
+const eliminacionesEnCurso = new Map<string, Promise<void>>();
+export function eliminarDocumentoPacienteSupabase(id: string): Promise<void> {
+    const enCurso = eliminacionesEnCurso.get(id);
+    if (enCurso) return enCurso;
+    const promesa = (async () => {
+        const supabase = crearClienteSupabase();
+        const { data: documento, error } = await supabase.rpc("gestionar_eliminacion_documento", {
+            p_documento: id, p_accion: "solicitar",
+        });
+        if (error) throw new Error(error.message);
+        if (!documento || documento.id !== id) throw new Error("No se pudo confirmar la solicitud de eliminación. Volvé a intentar.");
+        if (documento.estado_documento === "Eliminado") return;
+        if (documento.estado_documento !== "Eliminacion pendiente" || documento.storage_bucket !== BUCKET_DOCUMENTOS_PACIENTES) {
+            throw new Error("No se recibió una solicitud de eliminación válida.");
+        }
+        try {
+            const { error: errorStorage } = await supabase.storage.from(documento.storage_bucket).remove([documento.storage_path]);
+            if (errorStorage) throw new Error(errorStorage.message);
+            const { data: finalizado, error: errorFinal } = await supabase.rpc("gestionar_eliminacion_documento", {
+                p_documento: id, p_accion: "finalizar",
+            });
+            if (errorFinal) throw new Error(errorFinal.message);
+            if (finalizado?.id !== id || finalizado?.estado_documento !== "Eliminado") throw new Error("El cierre no fue confirmado.");
+        } catch {
+            throw new Error("La eliminación quedó pendiente de confirmación. Recargá los documentos y pulsá Reintentar eliminación para completarla.");
+        }
+    })();
+    eliminacionesEnCurso.set(id, promesa);
+    void promesa.finally(() => eliminacionesEnCurso.delete(id)).catch(() => {});
+    return promesa;
 }

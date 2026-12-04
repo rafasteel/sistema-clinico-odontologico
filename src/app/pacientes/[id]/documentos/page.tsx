@@ -2,7 +2,7 @@
 
 import { useCargaInicial } from "@/hooks/useCargaInicial";
 import Link from "next/link";
-import { ChangeEvent, FormEvent, useMemo, useState } from "react";
+import { ChangeEvent, FormEvent, useMemo, useRef, useState } from "react";
 import { useParams } from "next/navigation";
 import {
     AlertTriangle,
@@ -67,6 +67,7 @@ type DocumentoPaciente = {
     descripcion: string;
     urlFirmada: string;
     usuarioNombre: string;
+    eliminacionPendiente: boolean;
 };
 
 type FormularioDocumento = {
@@ -159,6 +160,7 @@ function convertirDocumento(documento: DocumentoPacienteSupabase): DocumentoPaci
         descripcion: documento.descripcion || "",
         urlFirmada: documento.url_firmada || "",
         usuarioNombre: documento.usuario_nombre || "Usuario no identificado",
+        eliminacionPendiente: documento.estado_documento === "Eliminacion pendiente",
     };
 }
 
@@ -178,6 +180,7 @@ export default function DocumentosPacientePage() {
     const [subiendo, setSubiendo] = useState(false);
     const [cargando, setCargando] = useState(true);
     const [error, setError] = useState("");
+    const eliminando = useRef(false);
 
     async function cargarDatos() {
         setCargando(true);
@@ -280,9 +283,11 @@ export default function DocumentosPacientePage() {
     }
 
     async function eliminarDocumento(id: string) {
+        if (eliminando.current) return;
         const confirmar = window.confirm("¿Seguro que deseas eliminar este documento?");
         if (!confirmar) return;
 
+        eliminando.current = true;
         setSubiendo(true);
         setError("");
 
@@ -295,9 +300,11 @@ export default function DocumentosPacientePage() {
                     ? errorActual.message
                     : "No se pudo eliminar el documento.";
 
+            // Recuperar el estado persistido también si se perdió la respuesta.
+            await cargarDatos();
             setError(mensaje);
-            alert(mensaje);
         } finally {
+            eliminando.current = false;
             setSubiendo(false);
         }
     }
@@ -773,6 +780,11 @@ export default function DocumentosPacientePage() {
                                                 <p className="mt-2 text-[11px] font-bold text-slate-400">
                                                     Subido por: {documento.usuarioNombre}
                                                 </p>
+                                                {documento.eliminacionPendiente && (
+                                                    <p role="status" className="mt-3 rounded-xl bg-amber-50 p-3 text-xs font-semibold text-amber-800">
+                                                        Eliminación pendiente. Reintentá para confirmar que el archivo se eliminó y completar la operación.
+                                                    </p>
+                                                )}
                                             </div>
                                         </div>
 
@@ -780,6 +792,7 @@ export default function DocumentosPacientePage() {
                                             <button
                                                 type="button"
                                                 onClick={() => abrirDocumento(documento)}
+                                                disabled={subiendo || documento.eliminacionPendiente}
                                                 className="flex items-center gap-1.5 rounded-xl bg-blue-50 px-3 py-2 text-[11px] font-bold text-blue-700 hover:bg-blue-100"
                                             >
                                                 <Eye className="h-3.5 w-3.5" />
@@ -789,6 +802,7 @@ export default function DocumentosPacientePage() {
                                             <button
                                                 type="button"
                                                 onClick={() => descargarDocumento(documento)}
+                                                disabled={subiendo || documento.eliminacionPendiente}
                                                 className="flex items-center gap-1.5 rounded-xl bg-emerald-50 px-3 py-2 text-[11px] font-bold text-emerald-700 hover:bg-emerald-100"
                                             >
                                                 <Download className="h-3.5 w-3.5" />
@@ -798,10 +812,11 @@ export default function DocumentosPacientePage() {
                                             <button
                                                 type="button"
                                                 onClick={() => eliminarDocumento(documento.id)}
+                                                disabled={subiendo}
                                                 className="flex items-center gap-1.5 rounded-xl bg-red-50 px-3 py-2 text-[11px] font-bold text-red-700 hover:bg-red-100"
                                             >
                                                 <Trash2 className="h-3.5 w-3.5" />
-                                                Eliminar
+                                                {documento.eliminacionPendiente ? "Reintentar eliminación" : "Eliminar"}
                                             </button>
                                         </div>
                                     </div>

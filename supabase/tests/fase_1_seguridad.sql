@@ -136,11 +136,11 @@ select pg_temp.denegado($q$update public.odontograma_piezas set paciente_id = pg
 -- Fase 2 puede rechazar antes de la FK porque el historial es inmutable.
 select pg_temp.denegado($q$update public.odontograma_historial set odontograma_id = pg_temp.id('odontogramas_B') where id = pg_temp.id('odontograma_historial_A')$q$, '23503,42501', 'odontograma_historial.odontograma_id: cruce rechazado');
 select pg_temp.denegado($q$update public.odontograma_historial set paciente_id = pg_temp.id('pacientes_B') where id = pg_temp.id('odontograma_historial_A')$q$, '23503,42501', 'odontograma_historial.paciente_id: cruce rechazado');
-select pg_temp.denegado($q$update public.documentos_pacientes set paciente_id = pg_temp.id('pacientes_B'), storage_path = pg_temp.id('clinica_A')||'/'||pg_temp.id('pacientes_B')||'/prueba.pdf' where id = pg_temp.id('documentos_pacientes_A')$q$, '23503', 'documentos_pacientes.paciente_id: cruce rechazado');
+select pg_temp.denegado($q$update public.documentos_pacientes set paciente_id = pg_temp.id('pacientes_B'), storage_path = pg_temp.id('clinica_A')||'/'||pg_temp.id('pacientes_B')||'/prueba.pdf' where id = pg_temp.id('documentos_pacientes_A')$q$, '23503,42501', 'documentos_pacientes.paciente_id: cruce rechazado');
 select pg_temp.denegado($q$update public.ordenes_estudio set paciente_id = pg_temp.id('pacientes_B') where id = pg_temp.id('ordenes_estudio_A')$q$, '23503', 'ordenes_estudio.paciente_id: cruce rechazado');
 
 select pg_temp.denegado($q$update public.documentos_pacientes set storage_path='otra-clinica/otro-paciente/file' where id=pg_temp.id('documentos_pacientes_A')$q$,
-'23514', 'Documento: ruta ajena rechazada');
+'23514,42501', 'Documento: ruta ajena rechazada');
 -- A01: todos los roles de navegador, incluido SUPER_ADMIN, usan la API.
 set local role authenticated;
 do $$
@@ -250,8 +250,8 @@ reset role;
 select pg_temp.denegado($q$delete from public.auditoria where id=pg_temp.id('audit')$q$,'42501','Trigger impide borrado incluso con privilegios SQL');
 select pg_temp.denegado($q$update public.auditoria set accion='Falso' where id=pg_temp.id('audit')$q$,'42501','Trigger impide modificacion incluso con privilegios SQL');
 select pg_temp.denegado($q$truncate public.auditoria$q$,'42501','Trigger impide TRUNCATE');
-select pg_temp.denegado($q$delete from public.clinicas where id=pg_temp.id('clinica_A')$q$,'23503,42501','Borrar clinica no destruye auditoria');
-select pg_temp.denegado($q$delete from public.usuarios_perfiles where id=pg_temp.id('perfil_ADMIN')$q$,'23503','Borrar perfil no destruye autor de auditoria');
+select pg_temp.denegado($q$delete from public.clinicas where id=pg_temp.id('clinica_A')$q$,'23503,23001,42501','Borrar clinica no destruye auditoria');
+select pg_temp.denegado($q$delete from public.usuarios_perfiles where id=pg_temp.id('perfil_ADMIN')$q$,'23503,23001','Borrar perfil no destruye autor de auditoria');
 set local role anon;
 select pg_temp.denegado($q$select public.verificar_acceso_clinica()$q$,'42501','Anonimo no consulta licencia');
 reset role;

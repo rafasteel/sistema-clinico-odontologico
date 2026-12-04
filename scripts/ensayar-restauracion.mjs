@@ -8,6 +8,14 @@ import { cargarTypescript } from "./cargar-typescript.mjs";
 const raiz = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const formato = cargarTypescript(join(raiz, "src/lib/respaldo/formato.ts"));
 const identificador = s => '"' + s.replaceAll('"', '""') + '"';
+// Defaults de columnas incorporadas sin alterar las copias v3 anteriores.
+function filasCompatibles(item) {
+    return item.datos.map(fila => {
+        if (item.tabla === "abonos_cuentas_cobrar") return { orden_cobro: null, ...fila };
+        if (item.tabla === "documentos_pacientes") return { estado_documento: "Activo", eliminacion_solicitada_en: null, eliminado_en: null, ...fila };
+        return fila;
+    });
+}
 export async function crearBaseEnsayo() {
     const db = await PGlite.create();
     try {
@@ -34,8 +42,9 @@ export async function ensayarRestauracion(respaldo) {
             const tabla = `${identificador(esquema)}.${identificador(item.tabla)}`;
             const columnas = (await db.query("select column_name from information_schema.columns where table_schema=$1 and table_name=$2", [esquema, item.tabla])).rows.map(r => r.column_name);
             if (item.datos.some(r => Object.keys(r).some(c => !columnas.includes(c)))) throw Error(`Esquema incompatible en ${item.tabla}. Usá el esquema del proyecto de origen.`);
+            const compatibles = filasCompatibles(item);
             for (let i = 0; i < item.datos.length; i += 500) {
-                await db.query(`insert into ${tabla} select * from jsonb_populate_recordset(null::${tabla},$1::jsonb)`, [JSON.stringify(item.datos.slice(i, i + 500))]);
+                await db.query(`insert into ${tabla} select * from jsonb_populate_recordset(null::${tabla},$1::jsonb)`, [JSON.stringify(compatibles.slice(i, i + 500))]);
             }
         }
         await db.exec("set local session_replication_role='origin'");
@@ -56,9 +65,7 @@ export async function ensayarRestauracion(respaldo) {
             const esquema = item.tabla === "solicitudes_operacion" ? "clinica_privada" : "public";
             const n = Number((await db.query(`select count(*) as n from ${identificador(esquema)}.${identificador(item.tabla)}`)).rows[0].n);
             if (n !== item.registros) throw Error(`Conteo incorrecto después de restaurar ${item.tabla}.`);
-            // Las copias v3 anteriores a B05 no tenían esta columna nullable.
-            const esperados = item.tabla === "abonos_cuentas_cobrar"
-                ? item.datos.map(fila => "orden_cobro" in fila ? fila : { ...fila, orden_cobro: null }) : item.datos;
+            const esperados = filasCompatibles(item);
             const iguales = Number((await db.query(`select count(*) as n from ${identificador(esquema)}.${identificador(item.tabla)} r join jsonb_array_elements($1::jsonb) esperado on to_jsonb(r.*)=esperado`, [JSON.stringify(esperados)])).rows[0].n);
             if (iguales !== item.registros) throw Error(`Los valores restaurados no coinciden en ${item.tabla}.`);
             total += n;

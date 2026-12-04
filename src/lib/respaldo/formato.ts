@@ -67,8 +67,18 @@ export async function validarArchivoRespaldoSupabase(datos: unknown): Promise<{ 
             rutas.add(archivo.ruta);
         }
         for (const doc of r.items.find(i => i.tabla === "documentos_pacientes")!.datos) {
-            if (doc.storage_bucket !== "documentos-pacientes" || !rutas.has(String(doc.storage_path))) return fallo("Falta el contenido de un documento referenciado.");
-            if (r.archivos.find(a => a.ruta === doc.storage_path)?.bytes !== Number(doc.tamano_bytes)) return fallo("El tamaño de un documento no coincide con sus metadatos.");
+            const estado = doc.estado_documento ?? "Activo"; // Copias v3 anteriores a B03.
+            const solicitado = typeof doc.eliminacion_solicitada_en === "string" && Number.isFinite(Date.parse(doc.eliminacion_solicitada_en));
+            const eliminado = typeof doc.eliminado_en === "string" && Number.isFinite(Date.parse(doc.eliminado_en));
+            if (!['Activo', 'Eliminacion pendiente', 'Eliminado'].includes(String(estado)) ||
+                (estado === "Activo" && (doc.eliminacion_solicitada_en != null || doc.eliminado_en != null)) ||
+                (estado === "Eliminacion pendiente" && (!solicitado || doc.eliminado_en != null)) ||
+                (estado === "Eliminado" && (!solicitado || !eliminado || Date.parse(String(doc.eliminado_en)) < Date.parse(String(doc.eliminacion_solicitada_en))))) return fallo("Estado de eliminación de documento inválido.");
+            if (doc.storage_bucket !== "documentos-pacientes" || typeof doc.storage_path !== "string" || !rutaArchivoValida(doc.storage_path, r.clinicaId) || doc.storage_path.split('/')[1] !== doc.paciente_id) return fallo("Ruta de documento inválida.");
+            const archivo = r.archivos.find(a => a.ruta === doc.storage_path);
+            if (estado === "Activo" && !archivo) return fallo("Falta el contenido de un documento referenciado.");
+            if (estado === "Eliminado" && archivo) return fallo("Un documento eliminado conserva un archivo en el respaldo.");
+            if (archivo && archivo.bytes !== Number(doc.tamano_bytes)) return fallo("El tamaño de un documento no coincide con sus metadatos.");
         }
         const { integridad, ...contenido } = r;
         const texto = JSON.stringify(contenido);

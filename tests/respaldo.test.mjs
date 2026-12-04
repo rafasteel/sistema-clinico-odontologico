@@ -69,6 +69,29 @@ test("B05: una copia v3 anterior sin orden_cobro sigue siendo restaurable",async
     const resultado=await ensayarRestauracion(await formato.sellarRespaldo(r));
     assert.equal(resultado.registrosRestaurados,r.totalRegistros);
 });
+
+test("B03: copias v3 anteriores sin estados de eliminación siguen siendo restaurables",async()=>{
+    const r=structuredClone(copia);delete r.integridad;
+    for(const d of r.items.find(i=>i.tabla==='documentos_pacientes').datos){delete d.estado_documento;delete d.eliminacion_solicitada_en;delete d.eliminado_en;}
+    assert.equal((await ensayarRestauracion(await formato.sellarRespaldo(r))).registrosRestaurados,r.totalRegistros);
+});
+for(const estado of ['Eliminacion pendiente','Eliminado']) test(`B03: respaldo y restauración conservan ${estado} sin archivo`,async()=>{
+    const r=structuredClone(copia);delete r.integridad;r.archivos=[];
+    const d=r.items.find(i=>i.tabla==='documentos_pacientes').datos[0];
+    d.estado_documento=estado;d.eliminacion_solicitada_en='2026-12-03T22:00:00+00:00';d.eliminado_en=estado==='Eliminado'?'2026-12-03T22:01:00+00:00':null;
+    const sellado=await formato.sellarRespaldo(r);assert.equal((await formato.validarArchivoRespaldoSupabase(sellado)).valido,true);
+    const resultado=await ensayarRestauracion(sellado);assert.equal(resultado.archivosRestaurados,0);assert.equal(resultado.registrosRestaurados,r.totalRegistros);
+});
+test('B03: respaldo pendiente conserva también el contenido si aún existe',async()=>{
+    const r=structuredClone(copia);delete r.integridad;const d=r.items.find(i=>i.tabla==='documentos_pacientes').datos[0];
+    d.estado_documento='Eliminacion pendiente';d.eliminacion_solicitada_en='2026-12-03T22:00:00+00:00';
+    const sellado=await formato.sellarRespaldo(r);assert.equal((await formato.validarArchivoRespaldoSupabase(sellado)).valido,true);
+    assert.equal((await ensayarRestauracion(sellado)).archivosRestaurados,1);
+});
+for(const cambio of [d=>{d.estado_documento='Inventado';},d=>{d.estado_documento='Eliminado';},d=>{d.estado_documento='Eliminacion pendiente';},d=>{d.eliminado_en='2026-12-03';}])test('B03: estado incompleto o alterado no permite omitir archivos del respaldo',async()=>{
+    const r=structuredClone(copia);delete r.integridad;r.archivos=[];cambio(r.items.find(i=>i.tabla==='documentos_pacientes').datos[0]);
+    assert.equal((await formato.validarArchivoRespaldoSupabase(await formato.sellarRespaldo(r))).valido,false);
+});
 test("Una referencia ausente falla durante la restauración aunque los conteos y las huellas sean válidos", async () => {
     const r = structuredClone(copia); const cuentas = r.items.find(i => i.tabla === "cuentas_cobrar");
     cuentas.datos[0].paciente_id = randomUUID(); delete r.integridad; const contenido = r;

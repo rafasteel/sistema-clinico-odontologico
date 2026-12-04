@@ -24,6 +24,7 @@ before(async () => {
     await db.exec(sql("../supabase/migrations/20261128193724_fase_5_indices_copias.sql"));
     await db.exec(sql("../supabase/migrations/20261129022948_segunda_auditoria_fase_1_permisos_inventario.sql"));
     await db.exec(sql("../supabase/migrations/20261129031555_segunda_auditoria_fase_2_pagos_recibos.sql"));
+    await db.exec(sql("../supabase/migrations/20261204043516_segunda_auditoria_fase_3_documentos.sql"));
 });
 after(async () => { await db?.close(); });
 beforeEach(async () => {
