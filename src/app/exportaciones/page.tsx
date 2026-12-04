@@ -3,7 +3,7 @@
 import { useCargaInicial } from "@/hooks/useCargaInicial";
 import type { Workbook, Cell } from "exceljs";
 import { resumirVentas, esAbonoVenta } from "@/lib/resumenFinanciero";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import {
     AlertTriangle,
     BadgeDollarSign,
@@ -491,8 +491,10 @@ export default function ExportacionesPage() {
     const [exportando, setExportando] = useState("");
     const [cargando, setCargando] = useState(true);
     const [error, setError] = useState("");
+    const cargaActual = useRef(0);
 
     async function cargarDatos() {
+        const carga = ++cargaActual.current;
         setCargando(true);
         setError("");
 
@@ -504,6 +506,8 @@ export default function ExportacionesPage() {
             }
 
             const datos = await cargarDatosExportacionesSupabase();
+            if (carga !== cargaActual.current) return;
+            if (datos.errores.length) throw new Error("No se completó la lectura. Recargá antes de exportar.");
 
             setPacientes(datos.pacientes);
             setVentas(datos.ventas);
@@ -517,6 +521,7 @@ export default function ExportacionesPage() {
             setCierres(datos.cierres);
             setErroresLectura(datos.errores);
         } catch (errorActual) {
+            if (carga !== cargaActual.current) return;
             const mensaje =
                 errorActual instanceof Error
                     ? errorActual.message
@@ -524,7 +529,7 @@ export default function ExportacionesPage() {
 
             setError(mensaje);
         } finally {
-            setCargando(false);
+            if (carga === cargaActual.current) setCargando(false);
         }
     }
 
@@ -1194,6 +1199,7 @@ export default function ExportacionesPage() {
     }
 
     async function exportarTodo() {
+        if (cargando || error || erroresLectura.length || exportando) return;
         try {
             setExportando("todo");
 
@@ -1232,6 +1238,7 @@ export default function ExportacionesPage() {
     }
 
     async function exportarModulo(dataset: DataSetExcel) {
+        if (cargando || error || erroresLectura.length || exportando) return;
         try {
             setExportando(dataset.id);
 
@@ -1264,6 +1271,17 @@ export default function ExportacionesPage() {
             setExportando("");
         }
     }
+
+    if (cargando || error) return (
+        <AppShell titulo="Exportaciones" descripcion="Consulta completa de la clínica" moduloActivo="Exportaciones">
+            <section className="rounded-3xl bg-white p-6 shadow-sm" aria-busy={cargando}>
+                <p role={error ? "alert" : "status"} className={error ? "text-red-700" : "text-slate-600"}>
+                    {error || "Preparando todos los datos. Esperá a que termine la carga…"}
+                </p>
+                {error && <button type="button" onClick={cargarDatos} className="mt-4 rounded-xl bg-teal-600 px-4 py-3 font-bold text-white">Recargar</button>}
+            </section>
+        </AppShell>
+    );
 
     return (
         <AppShell
@@ -1519,7 +1537,7 @@ export default function ExportacionesPage() {
 
                     <button
                         onClick={exportarTodo}
-                        disabled={!!exportando || cargando}
+                        disabled={!!exportando || cargando || !!error || erroresLectura.length > 0}
                         className="flex items-center justify-center gap-2 rounded-2xl bg-gradient-to-br from-teal-500 to-cyan-500 px-6 py-4 text-sm font-black text-white shadow-lg shadow-teal-500/20 hover:opacity-95 disabled:cursor-not-allowed disabled:opacity-60"
                     >
                         <Download className="h-5 w-5" />
@@ -1555,7 +1573,7 @@ export default function ExportacionesPage() {
 
                             <button
                                 onClick={() => exportarModulo(dataset)}
-                                disabled={!!exportando || cargando}
+                                disabled={!!exportando || cargando || !!error || erroresLectura.length > 0}
                                 className="mt-5 flex w-full items-center justify-center gap-2 rounded-xl bg-white px-4 py-3 text-[12px] font-bold text-slate-700 shadow-sm hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-60"
                             >
                                 <Download className="h-4 w-4" />

@@ -73,3 +73,5 @@ El [plan de la segunda auditoría](docs/segunda-auditoria.md) reúne los hallazg
 La [fase 2 de pagos de suscripción y recibos](docs/segunda-auditoria-fase-2.md) registra pago, renovación y auditoría en una transacción con reintentos seguros, y asigna un orden financiero a los abonos para calcular sus recibos con la cuenta completa.
 
 La [fase 3 de eliminación segura de documentos](docs/segunda-auditoria-fase-3.md) conserva las eliminaciones pendientes, permite retomarlas tras fallos o recargas y confirma el cierre solo cuando el archivo ya no existe en Storage.
+
+La [fase 4 de reportes y exportaciones completos](docs/segunda-auditoria-fase-4.md) usa capturas consistentes, páginas con conteos verificados y totales financieros completos, y bloquea las descargas cuando falla la lectura.

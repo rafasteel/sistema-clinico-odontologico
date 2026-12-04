@@ -3,10 +3,8 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import AppShell from "@/components/AppShell";
 import { usePerfilSistema } from "@/components/AccesoSistema";
-import { consultarSegunRol, puedeAccederRuta } from "@/lib/permisos";
-import { listarCitasSupabase, listarCitasCobroSupabase } from "@/lib/supabase/citas";
-import { listarCuentasCobrarSupabase, listarVentasSupabase } from "@/lib/supabase/finanzas";
-import { listarPacientesSupabase } from "@/lib/supabase/pacientes";
+import { puedeAccederRuta } from "@/lib/permisos";
+import { cargarLecturaCompleta } from "@/lib/supabase/lecturasReportes";
 import { obtenerConfiguracionClinicaSupabase } from "@/lib/supabase/configuracionClinica";
 
 export default function ResumenPorRol({ titulo }: { titulo: "Inicio" | "Dashboard" }) {
@@ -18,14 +16,12 @@ export default function ResumenPorRol({ titulo }: { titulo: "Inicio" | "Dashboar
         async function cargar() {
             try {
                 const hoy = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Guatemala", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
-                const [citas, pacientes, ventas, cuentas, config] = await Promise.all([
-                    perfil.rol === "CAJA" ? listarCitasCobroSupabase().then(filas => filas.filter(c => c.fecha === hoy)) : listarCitasSupabase(hoy, hoy),
-                    consultarSegunRol(perfil.rol, "pacientes", listarPacientesSupabase),
-                    listarVentasSupabase(hoy, hoy), listarCuentasCobrarSupabase(), obtenerConfiguracionClinicaSupabase(),
+                const [lectura, config] = await Promise.all([
+                    cargarLecturaCompleta("resumen", hoy, hoy), obtenerConfiguracionClinicaSupabase(),
                 ]);
-                if (vigente) setDatos({ citas, pacientes: perfil.rol === "CAJA" ? null : pacientes.filter(p => p.estado === "Activo").length,
-                    cobrado: ventas.filter(v => v.estado !== "Anulada").reduce((s, v) => s + Number(v.efectivo) + Number(v.tarjeta) + Number(v.transferencia), 0),
-                    saldo: cuentas.filter(c => c.estado !== "Anulada").reduce((s, c) => s + Number(c.saldo), 0), simbolo: config.simboloMoneda });
+                if (vigente) setDatos({ citas: lectura.citas, pacientes: perfil.rol === "CAJA" ? null : lectura.pacientes.filter(p => p.estado === "Activo").length,
+                    cobrado: lectura.totales.efectivo + lectura.totales.tarjeta + lectura.totales.transferencia,
+                    saldo: lectura.totales.saldoCobrar, simbolo: config.simboloMoneda });
             } catch (e) { if (vigente) setError(e instanceof Error ? e.message : "No se pudo cargar el resumen."); }
         }
         void cargar();

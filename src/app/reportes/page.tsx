@@ -1,9 +1,10 @@
 "use client";
 
 import { useCargaInicial } from "@/hooks/useCargaInicial";
-import { resumirVentas, esAbonoVenta } from "@/lib/resumenFinanciero";
+import { esAbonoVenta } from "@/lib/resumenFinanciero";
 
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
+import { cargarLecturaCompleta, type TotalesReporte } from "@/lib/supabase/lecturasReportes";
 import {
     AlertTriangle,
     Banknote,
@@ -28,31 +29,24 @@ import {
 } from "@/lib/configuracionClinica";
 import { obtenerConfiguracionClinicaSupabase } from "@/lib/supabase/configuracionClinica";
 import {
-    listarCuentasCobrarSupabase,
-    listarVentasSupabase,
     type CuentaCobrarSupabase,
     type EstadoCuentaCobrarSupabase,
     type EstadoVentaSupabase,
     type VentaSupabase,
 } from "@/lib/supabase/finanzas";
 import {
-    listarGastosSupabase,
     type EstadoGastoSupabase,
     type GastoSupabase,
     type MetodoGastoSupabase,
 } from "@/lib/supabase/gastos";
 import {
-    listarCierresCajaSupabase,
     type CierreCajaSupabase,
     type EstadoCierreCajaSupabase,
 } from "@/lib/supabase/cierresCaja";
 import {
-    listarProductosInventarioSupabase,
     type ProductoInventarioSupabase,
 } from "@/lib/supabase/inventario";
 import {
-    listarComprasProveedoresSupabase,
-    listarCuentasPagarSupabase,
     type CompraProveedorSupabase,
     type CuentaPagarSupabase,
 } from "@/lib/supabase/proveedores";
@@ -597,8 +591,11 @@ export default function ReportesPage() {
     const [busqueda, setBusqueda] = useState("");
     const [cargando, setCargando] = useState(true);
     const [error, setError] = useState("");
+    const cargaActual = useRef(0);
+    const [totales, setTotales] = useState<TotalesReporte | null>(null);
 
     async function cargarDatos() {
+        const carga = ++cargaActual.current;
         setCargando(true);
         setError("");
 
@@ -612,24 +609,10 @@ export default function ReportesPage() {
             const fechaInicio = `${mesSeleccionado}-01`;
             const fechaFin = ultimoDiaMes(mesSeleccionado);
 
-            const [
-                ventasSupabase,
-                gastosSupabase,
-                cuentasCobrarSupabase,
-                cierresSupabase,
-                productosSupabase,
-                comprasSupabase,
-                cuentasPagarSupabase,
-            ] = await Promise.all([
-                listarVentasSupabase(fechaInicio, fechaFin),
-                listarGastosSupabase(mesSeleccionado),
-                listarCuentasCobrarSupabase(),
-                listarCierresCajaSupabase(),
-                listarProductosInventarioSupabase(),
-                listarComprasProveedoresSupabase(mesSeleccionado),
-                listarCuentasPagarSupabase(),
-            ]);
-
+            const datos = await cargarLecturaCompleta("reportes", fechaInicio, fechaFin);
+            if (carga !== cargaActual.current) return;
+            setTotales(datos.totales);
+            const { ventas: ventasSupabase, gastos: gastosSupabase, cuentas_cobrar: cuentasCobrarSupabase, cierres_caja: cierresSupabase, productos_inventario: productosSupabase, compras_proveedores: comprasSupabase, cuentas_pagar: cuentasPagarSupabase } = datos;
             setVentas(ventasSupabase.map(convertirVenta));
             setGastos(gastosSupabase.map(convertirGasto));
             setCuentasCobrar(cuentasCobrarSupabase.map(convertirCuenta));
@@ -638,6 +621,7 @@ export default function ReportesPage() {
             setCompras(comprasSupabase.map(convertirCompraProveedorSupabase));
             setCuentasPagar(cuentasPagarSupabase.map(convertirCuentaPagarSupabase));
         } catch (errorActual) {
+            if (carga !== cargaActual.current) return;
             const mensaje =
                 errorActual instanceof Error
                     ? errorActual.message
@@ -645,11 +629,16 @@ export default function ReportesPage() {
 
             setError(mensaje);
         } finally {
-            setCargando(false);
+            if (carga === cargaActual.current) setCargando(false);
         }
     }
 
     useCargaInicial(cargarDatos, mesSeleccionado);
+
+    function cambiarMes(valor: string) {
+        if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(valor)) return;
+        cargaActual.current++; setCargando(true); setError(""); setMesSeleccionado(valor);
+    }
 
     const ventasPeriodo = useMemo(() => {
         return ventas.filter(
@@ -680,49 +669,28 @@ export default function ReportesPage() {
         );
     }, [cierres, mesSeleccionado]);
 
-    const ventasBrutas = resumirVentas(ventasPeriodo).ventasBrutas;
+    const ventasBrutas = totales?.ventasBrutas ?? 0;
 
-    const efectivo = ventasPeriodo.reduce(
-        (total, venta) => total + (venta.efectivo || 0),
-        0
-    );
+    const efectivo = totales?.efectivo ?? 0;
 
-    const tarjeta = ventasPeriodo.reduce(
-        (total, venta) => total + (venta.tarjeta || 0),
-        0
-    );
+    const tarjeta = totales?.tarjeta ?? 0;
 
-    const transferencia = ventasPeriodo.reduce(
-        (total, venta) => total + (venta.transferencia || 0),
-        0
-    );
+    const transferencia = totales?.transferencia ?? 0;
 
-    const creditoGenerado = ventasPeriodo.reduce(
-        (total, venta) => total + (venta.credito || 0),
-        0
-    );
+    const creditoGenerado = totales?.credito ?? 0;
 
     const ingresosCobrados = efectivo + tarjeta + transferencia;
 
-    const comisionPOS = ventasPeriodo.reduce(
-        (total, venta) => total + (venta.comisionPOS || 0),
-        0
-    );
+    const comisionPOS = totales?.comisionPOS ?? 0;
 
     const netoTarjeta = ventasPeriodo.reduce(
         (total, venta) => total + (venta.netoTarjeta || 0),
         0
     );
 
-    const gastosTotal = gastosPeriodo.reduce(
-        (total, gasto) => total + (gasto.monto || 0),
-        0
-    );
+    const gastosTotal = totales?.gastos ?? 0;
 
-    const comprasTotal = comprasPeriodo.reduce(
-        (total, compra) => total + (compra.total || 0),
-        0
-    );
+    const comprasTotal = totales?.compras ?? 0;
 
     const comprasPagadas = comprasPeriodo.reduce(
         (total, compra) => total + (compra.pagoAhora || 0),
@@ -842,6 +810,7 @@ export default function ReportesPage() {
     });
 
     function exportarResumenExcel() {
+        if (cargando || error || !totales) return;
         const claseResultado = utilidadOperativa >= 0 ? "positivo" : "negativo";
 
         const encabezado = `
@@ -1030,6 +999,18 @@ export default function ReportesPage() {
         );
     }
 
+    if (cargando || error) return (
+        <AppShell titulo="Reportes Financieros" descripcion="Consulta completa de la clínica" moduloActivo="Reportes Financieros">
+            <section className="rounded-3xl bg-white p-6 shadow-sm" aria-busy={cargando}>
+                <p role={error ? "alert" : "status"} className={error ? "text-red-700" : "text-slate-600"}>
+                    {error || "Preparando todos los datos. Esperá a que termine la carga…"}
+                </p>
+                {error && <label className="mt-4 block text-sm">Mes del reporte <input type="month" aria-label="Mes del reporte" value={mesSeleccionado} onChange={event => cambiarMes(event.target.value)} className="ml-2 rounded-xl border p-2" /></label>}
+                {error && <button type="button" onClick={cargarDatos} className="mt-4 rounded-xl bg-teal-600 px-4 py-3 font-bold text-white">Recargar</button>}
+            </section>
+        </AppShell>
+    );
+
     return (
         <AppShell
             titulo="Reportes Financieros"
@@ -1137,7 +1118,7 @@ export default function ReportesPage() {
                     <div className="flex flex-col gap-3 md:flex-row">
                         <input
                             value={mesSeleccionado}
-                            onChange={(event) => setMesSeleccionado(event.target.value)}
+                            onChange={(event) => cambiarMes(event.target.value)}
                             type="month"
                             className="rounded-2xl border border-slate-200 bg-white px-4 py-3 text-[13px] font-medium outline-none focus:border-teal-400 focus:ring-4 focus:ring-teal-100"
                         />
@@ -1153,6 +1134,7 @@ export default function ReportesPage() {
 
                         <button
                             onClick={exportarResumenExcel}
+                            disabled={cargando || !!error || !totales}
                             className="flex items-center justify-center gap-2 rounded-2xl bg-slate-900 px-5 py-3 text-[12px] font-bold text-white hover:bg-slate-800"
                         >
                             <Download className="h-4 w-4" />

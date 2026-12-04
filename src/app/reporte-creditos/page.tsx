@@ -2,7 +2,8 @@
 
 import { useCargaInicial } from "@/hooks/useCargaInicial";
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
+import { cargarLecturaCompleta } from "@/lib/supabase/lecturasReportes";
 import {
     AlertTriangle,
     Banknote,
@@ -25,9 +26,6 @@ import {
 } from "@/lib/configuracionClinica";
 import { obtenerConfiguracionClinicaSupabase } from "@/lib/supabase/configuracionClinica";
 import {
-    listarAbonosCuentaSupabase,
-    listarCuentasCobrarSupabase,
-    listarVentasSupabase,
     type AbonoCuentaSupabase,
     type CuentaCobrarSupabase,
     type EstadoCuentaCobrarSupabase,
@@ -35,7 +33,6 @@ import {
     type VentaSupabase,
 } from "@/lib/supabase/finanzas";
 import {
-    listarPacientesSupabase,
     type PacienteSupabase,
 } from "@/lib/supabase/pacientes";
 
@@ -329,8 +326,10 @@ export default function ReporteCreditosPage() {
     const [soloConSaldo, setSoloConSaldo] = useState(true);
     const [cargando, setCargando] = useState(true);
     const [error, setError] = useState("");
+    const cargaActual = useRef(0);
 
     async function cargarDatos() {
+        const carga = ++cargaActual.current;
         setCargando(true);
         setError("");
 
@@ -341,30 +340,20 @@ export default function ReporteCreditosPage() {
                 setConfiguracion(obtenerConfiguracionClinica());
             }
 
-            const [cuentasSupabase, ventasSupabase, pacientesSupabase] =
-                await Promise.all([
-                    listarCuentasCobrarSupabase(),
-                    listarVentasSupabase(),
-                    listarPacientesSupabase(),
-                ]);
+            const datos = await cargarLecturaCompleta("creditos");
+            if (carga !== cargaActual.current) return;
+            const abonosPorCuenta = new Map<string, AbonoCuenta[]>();
+            for (const abono of datos.abonos_cuentas_cobrar) {
+                if (abono.estado === "Anulado") continue;
+                const grupo = abonosPorCuenta.get(abono.cuenta_id) || [];
+                grupo.push(convertirAbono(abono)); abonosPorCuenta.set(abono.cuenta_id, grupo);
+            }
+            setCuentas(datos.cuentas_cobrar.map(cuenta => convertirCuenta(cuenta, abonosPorCuenta.get(cuenta.id) || [])));
+            setVentas(datos.ventas.map(convertirVenta));
+            setPacientes(datos.pacientes.map(convertirPaciente));
 
-            const cuentasConAbonos = await Promise.all(
-                cuentasSupabase.map(async (cuenta) => {
-                    const abonosSupabase = await listarAbonosCuentaSupabase(cuenta.id);
-
-                    return convertirCuenta(
-                        cuenta,
-                        abonosSupabase
-                            .filter((abono) => abono.estado !== "Anulado")
-                            .map(convertirAbono)
-                    );
-                })
-            );
-
-            setCuentas(cuentasConAbonos);
-            setVentas(ventasSupabase.map(convertirVenta));
-            setPacientes(pacientesSupabase.map(convertirPaciente));
         } catch (errorActual) {
+            if (carga !== cargaActual.current) return;
             const mensaje =
                 errorActual instanceof Error
                     ? errorActual.message
@@ -372,7 +361,7 @@ export default function ReporteCreditosPage() {
 
             setError(mensaje);
         } finally {
-            setCargando(false);
+            if (carga === cargaActual.current) setCargando(false);
         }
     }
 
@@ -577,6 +566,7 @@ export default function ReporteCreditosPage() {
     }, [cuentasNormalizadas, pacientes]);
 
     function exportarReporteCSV() {
+        if (cargando || error) return;
         const filas = [
             [
                 "Paciente",
@@ -606,6 +596,17 @@ export default function ReporteCreditosPage() {
 
         descargarCSV(`reporte-creditos-${fechaHoyLocal()}.csv`, filas);
     }
+
+    if (cargando || error) return (
+        <AppShell titulo="Reporte de Créditos" descripcion="Consulta completa de la clínica" moduloActivo="Reporte de Créditos">
+            <section className="rounded-3xl bg-white p-6 shadow-sm" aria-busy={cargando}>
+                <p role={error ? "alert" : "status"} className={error ? "text-red-700" : "text-slate-600"}>
+                    {error || "Preparando todos los datos. Esperá a que termine la carga…"}
+                </p>
+                {error && <button type="button" onClick={cargarDatos} className="mt-4 rounded-xl bg-teal-600 px-4 py-3 font-bold text-white">Recargar</button>}
+            </section>
+        </AppShell>
+    );
 
     return (
         <AppShell
@@ -670,6 +671,7 @@ export default function ReporteCreditosPage() {
 
                     <button
                         onClick={exportarReporteCSV}
+                        disabled={cargando || !!error}
                         className="flex items-center gap-2 rounded-xl bg-teal-600 px-4 py-3 text-[12px] font-bold text-white hover:bg-teal-700"
                     >
                         <Download className="h-4 w-4" />

@@ -4,7 +4,8 @@ import { useCargaInicial } from "@/hooks/useCargaInicial";
 import { usePerfilSistema } from "@/components/AccesoSistema";
 import ResumenPorRol from "@/components/ResumenPorRol";
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
+import { cargarLecturaCompleta } from "@/lib/supabase/lecturasReportes";
 import {
     AlertTriangle,
     ArrowRight,
@@ -27,24 +28,19 @@ import {
 } from "@/lib/configuracionClinica";
 import { obtenerConfiguracionClinicaSupabase } from "@/lib/supabase/configuracionClinica";
 import {
-    listarCitasSupabase,
     type CitaSupabase,
     type EstadoCitaSupabase,
 } from "@/lib/supabase/citas";
 import {
-    listarCuentasCobrarSupabase,
-    listarVentasSupabase,
     type CuentaCobrarSupabase,
     type EstadoCuentaCobrarSupabase,
     type EstadoVentaSupabase,
     type VentaSupabase,
 } from "@/lib/supabase/finanzas";
 import {
-    listarPacientesSupabase,
     type PacienteSupabase,
 } from "@/lib/supabase/pacientes";
 import {
-    listarProductosInventarioSupabase,
     type ProductoInventarioSupabase,
 } from "@/lib/supabase/inventario";
 
@@ -206,10 +202,12 @@ function ResumenAdministrador() {
     const [cuentasCobrar, setCuentasCobrar] = useState<CuentaPorCobrar[]>([]);
     const [cargando, setCargando] = useState(true);
     const [error, setError] = useState("");
+    const cargaActual = useRef(0);
 
     const hoy = fechaHoyLocal();
 
     async function cargarDatos() {
+        const carga = ++cargaActual.current;
         setCargando(true);
         setError("");
 
@@ -228,26 +226,16 @@ function ResumenAdministrador() {
                 setConfiguracion(obtenerConfiguracionClinica());
             }
 
-            const [
-                citasSupabase,
-                pacientesSupabase,
-                ventasSupabase,
-                productosSupabase,
-                cuentasCobrarSupabase,
-            ] = await Promise.all([
-                listarCitasSupabase(hoy, hoy),
-                listarPacientesSupabase(),
-                listarVentasSupabase(hoy, hoy),
-                listarProductosInventarioSupabase(),
-                listarCuentasCobrarSupabase(),
-            ]);
-
+            const datos = await cargarLecturaCompleta("dashboard", hoy, hoy);
+            if (carga !== cargaActual.current) return;
+            const { citas: citasSupabase, pacientes: pacientesSupabase, ventas: ventasSupabase, productos_inventario: productosSupabase, cuentas_cobrar: cuentasCobrarSupabase } = datos;
             setCitas(citasSupabase.map(convertirCita));
             setPacientes(pacientesSupabase.map(convertirPaciente));
             setVentas(ventasSupabase.map(convertirVenta));
             setProductos(productosSupabase.map(convertirProducto));
             setCuentasCobrar(cuentasCobrarSupabase.map(convertirCuentaCobrar));
         } catch (errorActual) {
+            if (carga !== cargaActual.current) return;
             const mensaje =
                 errorActual instanceof Error
                     ? errorActual.message
@@ -255,7 +243,7 @@ function ResumenAdministrador() {
 
             setError(mensaje);
         } finally {
-            setCargando(false);
+            if (carga === cargaActual.current) setCargando(false);
         }
     }
 
@@ -303,6 +291,17 @@ function ResumenAdministrador() {
                 cuenta.saldo > 0
         )
         .reduce((total, cuenta) => total + cuenta.saldo, 0);
+
+    if (cargando || error) return (
+        <AppShell titulo="Inicio" descripcion="Consulta completa de la clínica" moduloActivo="Inicio">
+            <section className="rounded-3xl bg-white p-6 shadow-sm" aria-busy={cargando}>
+                <p role={error ? "alert" : "status"} className={error ? "text-red-700" : "text-slate-600"}>
+                    {error || "Preparando todos los datos. Esperá a que termine la carga…"}
+                </p>
+                {error && <button type="button" onClick={cargarDatos} className="mt-4 rounded-xl bg-teal-600 px-4 py-3 font-bold text-white">Recargar</button>}
+            </section>
+        </AppShell>
+    );
 
     return (
         <AppShell

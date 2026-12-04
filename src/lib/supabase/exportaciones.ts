@@ -1,5 +1,4 @@
-import { crearClienteSupabase } from "@/lib/supabase/client";
-import { obtenerPerfilActual } from "@/lib/supabase/perfil";
+import { cargarLecturaCompleta } from "@/lib/supabase/lecturasReportes";
 
 export type EstadoGeneral = "Activo" | "Inactivo";
 
@@ -229,57 +228,6 @@ function hora(valor: unknown) {
 
 function valor(registro: Registro, snake: string, camel?: string) {
     return registro[snake] ?? (camel ? registro[camel] : undefined);
-}
-
-async function obtenerContextoClinica() {
-    const { perfil, error } = await obtenerPerfilActual();
-
-    if (error || !perfil) {
-        throw new Error("No se encontró el perfil activo.");
-    }
-
-    return {
-        clinicaId: perfil.clinica_id || null,
-        esSuperAdmin: perfil.rol === "SUPER_ADMIN",
-    };
-}
-
-async function consultarTabla(
-    tabla: string,
-    clinicaId: string | null,
-    esSuperAdmin: boolean
-) {
-    const supabase = crearClienteSupabase();
-
-    try {
-        let consulta = supabase.from(tabla).select("*");
-
-        if (clinicaId && !esSuperAdmin) {
-            consulta = consulta.eq("clinica_id", clinicaId);
-        }
-
-        const { data, error } = await consulta.limit(10000);
-
-        if (error) {
-            return {
-                data: [] as Registro[],
-                error: `${tabla}: ${error.message}`,
-            };
-        }
-
-        return {
-            data: (data || []) as Registro[],
-            error: "",
-        };
-    } catch (errorActual) {
-        return {
-            data: [] as Registro[],
-            error:
-                errorActual instanceof Error
-                    ? `${tabla}: ${errorActual.message}`
-                    : `${tabla}: error desconocido`,
-        };
-    }
 }
 
 function convertirPaciente(registro: Registro): PacienteExportacion {
@@ -577,69 +525,16 @@ function aplicarSaldosPacientes(
 }
 
 export async function cargarDatosExportacionesSupabase(): Promise<DatosExportacionesSupabase> {
-    const { clinicaId, esSuperAdmin } = await obtenerContextoClinica();
-
-    const [
-        pacientesRaw,
-        ventasRaw,
-        gastosRaw,
-        productosRaw,
-        proveedoresRaw,
-        citasRaw,
-        cuentasCobrarRaw,
-        cuentasPagarRaw,
-        comprasRaw,
-        cierresRaw,
-    ] = await Promise.all([
-        consultarTabla("pacientes", clinicaId, esSuperAdmin),
-        consultarTabla("ventas", clinicaId, esSuperAdmin),
-        consultarTabla("gastos", clinicaId, esSuperAdmin),
-        consultarTabla("productos_inventario", clinicaId, esSuperAdmin),
-        consultarTabla("proveedores", clinicaId, esSuperAdmin),
-        consultarTabla("citas", clinicaId, esSuperAdmin),
-        consultarTabla("cuentas_cobrar", clinicaId, esSuperAdmin),
-        consultarTabla("cuentas_pagar", clinicaId, esSuperAdmin),
-        consultarTabla("compras_proveedores", clinicaId, esSuperAdmin),
-        consultarTabla("cierres_caja", clinicaId, esSuperAdmin),
-    ]);
-
-    const ventas = ventasRaw.data.map(convertirVenta);
-    const gastos = gastosRaw.data.map(convertirGasto);
-    const productos = productosRaw.data.map(convertirProducto);
-    const proveedores = proveedoresRaw.data.map(convertirProveedor);
-    const citas = citasRaw.data.map(convertirCita);
-    const cuentasCobrar = cuentasCobrarRaw.data.map(convertirCuentaCobrar);
-    const cuentasPagar = cuentasPagarRaw.data.map(convertirCuentaPagar);
-    const compras = comprasRaw.data.map(convertirCompra);
-    const cierres = cierresRaw.data.map(convertirCierre);
-    const pacientes = aplicarSaldosPacientes(
-        pacientesRaw.data.map(convertirPaciente),
-        cuentasCobrar,
-        citas
-    );
-
-    return {
-        pacientes,
-        ventas,
-        gastos,
-        productos,
-        proveedores,
-        citas,
-        cuentasCobrar,
-        cuentasPagar,
-        compras,
-        cierres,
-        errores: [
-            pacientesRaw.error,
-            ventasRaw.error,
-            gastosRaw.error,
-            productosRaw.error,
-            proveedoresRaw.error,
-            citasRaw.error,
-            cuentasCobrarRaw.error,
-            cuentasPagarRaw.error,
-            comprasRaw.error,
-            cierresRaw.error,
-        ].filter(Boolean),
-    };
+    const datos = await cargarLecturaCompleta("exportaciones");
+    const ventas = datos.ventas.map(convertirVenta);
+    const gastos = datos.gastos.map(convertirGasto);
+    const productos = datos.productos_inventario.map(convertirProducto);
+    const proveedores = datos.proveedores.map(convertirProveedor);
+    const citas = datos.citas.map(convertirCita);
+    const cuentasCobrar = datos.cuentas_cobrar.map(convertirCuentaCobrar);
+    const cuentasPagar = datos.cuentas_pagar.map(convertirCuentaPagar);
+    const compras = datos.compras_proveedores.map(convertirCompra);
+    const cierres = datos.cierres_caja.map(convertirCierre);
+    const pacientes = aplicarSaldosPacientes(datos.pacientes.map(convertirPaciente), cuentasCobrar, citas);
+    return { pacientes, ventas, gastos, productos, proveedores, citas, cuentasCobrar, cuentasPagar, compras, cierres, errores: [] };
 }

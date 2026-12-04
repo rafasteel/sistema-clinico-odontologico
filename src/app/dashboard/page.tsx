@@ -1,11 +1,11 @@
 "use client";
 
 import { useCargaInicial } from "@/hooks/useCargaInicial";
-import { resumirVentas } from "@/lib/resumenFinanciero";
 import { usePerfilSistema } from "@/components/AccesoSistema";
 import ResumenPorRol from "@/components/ResumenPorRol";
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
+import { cargarLecturaCompleta, type TotalesReporte } from "@/lib/supabase/lecturasReportes";
 import {
     AlertTriangle,
     ArrowRight,
@@ -33,38 +33,30 @@ import {
 } from "@/lib/configuracionClinica";
 import { obtenerConfiguracionClinicaSupabase } from "@/lib/supabase/configuracionClinica";
 import {
-    listarPacientesSupabase,
     type PacienteSupabase,
 } from "@/lib/supabase/pacientes";
 import {
-    listarCuentasCobrarSupabase,
-    listarVentasSupabase,
     type CuentaCobrarSupabase,
     type EstadoCuentaCobrarSupabase,
     type EstadoVentaSupabase,
     type VentaSupabase,
 } from "@/lib/supabase/finanzas";
 import {
-    listarGastosSupabase,
     type EstadoGastoSupabase,
     type GastoSupabase,
 } from "@/lib/supabase/gastos";
 import {
-    listarCitasSupabase,
     type CitaSupabase,
     type EstadoCitaSupabase,
 } from "@/lib/supabase/citas";
 import {
-    listarProductosInventarioSupabase,
     type ProductoInventarioSupabase,
 } from "@/lib/supabase/inventario";
 import {
-    listarCuentasPagarSupabase,
     type CuentaPagarSupabase,
     type EstadoCuentaPagarSupabase,
 } from "@/lib/supabase/proveedores";
 import {
-    listarCierresCajaSupabase,
     type CierreCajaSupabase,
     type EstadoCierreCajaSupabase,
 } from "@/lib/supabase/cierresCaja";
@@ -408,6 +400,8 @@ function ResumenAdministrador() {
 
     const [cargando, setCargando] = useState(true);
     const [error, setError] = useState("");
+    const cargaActual = useRef(0);
+    const [totales, setTotales] = useState<TotalesReporte | null>(null);
 
     const hoy = fechaHoyLocal();
     const mesActual = mesActualLocal();
@@ -415,6 +409,7 @@ function ResumenAdministrador() {
     const fechaFinMes = ultimoDiaMes(mesActual);
 
     async function cargarDatos() {
+        const carga = ++cargaActual.current;
         setCargando(true);
         setError("");
 
@@ -425,26 +420,10 @@ function ResumenAdministrador() {
                 setConfiguracion(obtenerConfiguracionClinica());
             }
 
-            const [
-                pacientesSupabase,
-                ventasSupabase,
-                gastosSupabase,
-                citasSupabase,
-                productosSupabase,
-                cuentasCobrarSupabase,
-                cuentasPagarSupabase,
-                cierresSupabase,
-            ] = await Promise.all([
-                listarPacientesSupabase(),
-                listarVentasSupabase(fechaInicioMes, fechaFinMes),
-                listarGastosSupabase(mesActual),
-                listarCitasSupabase(fechaInicioMes, fechaFinMes),
-                listarProductosInventarioSupabase(),
-                listarCuentasCobrarSupabase(),
-                listarCuentasPagarSupabase(),
-                listarCierresCajaSupabase(),
-            ]);
-
+            const datos = await cargarLecturaCompleta("dashboard", fechaInicioMes, fechaFinMes);
+            if (carga !== cargaActual.current) return;
+            setTotales(datos.totales);
+            const { pacientes: pacientesSupabase, ventas: ventasSupabase, gastos: gastosSupabase, citas: citasSupabase, productos_inventario: productosSupabase, cuentas_cobrar: cuentasCobrarSupabase, cuentas_pagar: cuentasPagarSupabase, cierres_caja: cierresSupabase } = datos;
             setPacientes(pacientesSupabase.map(convertirPaciente));
             setVentas(ventasSupabase.map(convertirVenta));
             setGastos(gastosSupabase.map(convertirGasto));
@@ -454,6 +433,7 @@ function ResumenAdministrador() {
             setCuentasPagar(cuentasPagarSupabase.map(convertirCuentaPagar));
             setCierres(cierresSupabase.map(convertirCierre));
         } catch (errorActual) {
+            if (carga !== cargaActual.current) return;
             const mensaje =
                 errorActual instanceof Error
                     ? errorActual.message
@@ -461,7 +441,7 @@ function ResumenAdministrador() {
 
             setError(mensaje);
         } finally {
-            setCargando(false);
+            if (carga === cargaActual.current) setCargando(false);
         }
     }
 
@@ -471,17 +451,11 @@ function ResumenAdministrador() {
         (venta) => venta.fecha === hoy && venta.estado !== "Anulada"
     );
 
-    const ventasMes = ventas.filter(
-        (venta) => venta.fecha.startsWith(mesActual) && venta.estado !== "Anulada"
-    );
 
     const gastosHoy = gastos.filter(
         (gasto) => gasto.fecha === hoy && gasto.estado === "Activo"
     );
 
-    const gastosMes = gastos.filter(
-        (gasto) => gasto.fecha.startsWith(mesActual) && gasto.estado === "Activo"
-    );
 
     const citasHoy = citas
         .filter((cita) => cita.fecha === hoy)
@@ -508,31 +482,15 @@ function ResumenAdministrador() {
         0
     );
 
-    const ventasBrutasMes = resumirVentas(ventasMes).ventasBrutas;
+    const ventasBrutasMes = totales?.ventasBrutas ?? 0;
 
-    const ingresosMes = ventasMes.reduce(
-        (total, venta) =>
-            total +
-            (venta.efectivo || 0) +
-            (venta.tarjeta || 0) +
-            (venta.transferencia || 0),
-        0
-    );
+    const ingresosMes = (totales?.efectivo ?? 0) + (totales?.tarjeta ?? 0) + (totales?.transferencia ?? 0);
 
-    const efectivoMes = ventasMes.reduce(
-        (total, venta) => total + (venta.efectivo || 0),
-        0
-    );
+    const efectivoMes = totales?.efectivo ?? 0;
 
-    const tarjetaMes = ventasMes.reduce(
-        (total, venta) => total + (venta.tarjeta || 0),
-        0
-    );
+    const tarjetaMes = totales?.tarjeta ?? 0;
 
-    const transferenciaMes = ventasMes.reduce(
-        (total, venta) => total + (venta.transferencia || 0),
-        0
-    );
+    const transferenciaMes = totales?.transferencia ?? 0;
 
 
     const gastosTotalHoy = gastosHoy.reduce(
@@ -540,12 +498,9 @@ function ResumenAdministrador() {
         0
     );
 
-    const gastosTotalMes = gastosMes.reduce(
-        (total, gasto) => total + (gasto.monto || 0),
-        0
-    );
+    const gastosTotalMes = totales?.gastos ?? 0;
 
-    const comisionPOSMes = ventasMes.reduce((total, venta) => total + (venta.comisionPOS || 0), 0);
+    const comisionPOSMes = totales?.comisionPOS ?? 0;
     const utilidadMes = ingresosMes - gastosTotalMes - comisionPOSMes;
 
     const cuentasCobrarPendientes = cuentasCobrar.filter(
@@ -706,6 +661,17 @@ function ResumenAdministrador() {
             color: "bg-purple-50 text-purple-700 border-purple-100",
         },
     ].filter((alerta) => alerta.cantidad > 0);
+
+    if (cargando || error) return (
+        <AppShell titulo="Dashboard" descripcion="Consulta completa de la clínica" moduloActivo="Dashboard">
+            <section className="rounded-3xl bg-white p-6 shadow-sm" aria-busy={cargando}>
+                <p role={error ? "alert" : "status"} className={error ? "text-red-700" : "text-slate-600"}>
+                    {error || "Preparando todos los datos. Esperá a que termine la carga…"}
+                </p>
+                {error && <button type="button" onClick={cargarDatos} className="mt-4 rounded-xl bg-teal-600 px-4 py-3 font-bold text-white">Recargar</button>}
+            </section>
+        </AppShell>
+    );
 
     return (
         <AppShell
