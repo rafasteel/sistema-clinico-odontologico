@@ -77,3 +77,5 @@ La [fase 3 de eliminación segura de documentos](docs/segunda-auditoria-fase-3.m
 La [fase 4 de reportes y exportaciones completos](docs/segunda-auditoria-fase-4.md) usa capturas consistentes, páginas con conteos verificados y totales financieros completos, y bloquea las descargas cuando falla la lectura.
 
 La [fase 5 de concordancia entre atención y cobros](docs/segunda-auditoria-fase-5.md) impide cobrar citas canceladas o ausentes y mantiene el abonado de cada tratamiento a partir de sus ventas, abonos y anulaciones en Caja, conservando los importes históricos.
+
+La [fase 6 de validación y publicación](docs/segunda-auditoria-fase-6.md) cierra la segunda auditoría con 400 pruebas automatizadas, regresiones SQL, comprobaciones de concurrencia y Storage por API y revisión de los cinco perfiles en la aplicación publicada.

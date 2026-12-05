@@ -9,6 +9,6 @@ Plan del 28 de noviembre de 2026. Se aplica sobre las seis fases implementadas d
 | 3. Eliminación segura de documentos | B03: eliminación pendiente, recuperación y reintentos entre registro y Storage | [Implementada y verificada](segunda-auditoria-fase-3.md) |
 | 4. Reportes y exportaciones completos | B04: paginación comprobable y agregaciones financieras completas | [Implementada y verificada](segunda-auditoria-fase-4.md) |
 | 5. Concordancia entre atención y cobros | B06: estado de citas al cobrar. B07: vincular abonados de tratamientos con los movimientos financieros | [Implementada y verificada](segunda-auditoria-fase-5.md) |
-| 6. Validación y publicación | Regresiones, perfiles, `npm run validar` y revisión de la versión publicada | Pendiente |
+| 6. Validación y publicación | Regresiones, perfiles, `npm run validar` y revisión de la versión publicada | [Completada y verificada](segunda-auditoria-fase-6.md) |
 
 Cada fase requiere pruebas propias y regresión de las protecciones anteriores. Aprobar las pruebas actuales no cierra los hallazgos pendientes de las siguientes fases.
