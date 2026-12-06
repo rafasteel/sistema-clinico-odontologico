@@ -79,3 +79,5 @@ La [fase 4 de reportes y exportaciones completos](docs/segunda-auditoria-fase-4.
 La [fase 5 de concordancia entre atención y cobros](docs/segunda-auditoria-fase-5.md) impide cobrar citas canceladas o ausentes y mantiene el abonado de cada tratamiento a partir de sus ventas, abonos y anulaciones en Caja, conservando los importes históricos.
 
 La [fase 6 de validación y publicación](docs/segunda-auditoria-fase-6.md) cierra la segunda auditoría con 400 pruebas automatizadas, regresiones SQL, comprobaciones de concurrencia y Storage por API y revisión de los cinco perfiles en la aplicación publicada.
+
+El [plan de la tercera auditoría](docs/tercera-auditoria.md) sigue los hallazgos C01–C07. Su [fase 1 de seguridad y permisos](docs/tercera-auditoria-fase-1.md) restringe las órdenes de estudio a los perfiles autorizados y retira `TRUNCATE` de los roles de aplicación en las tablas actuales y los defaults de las migraciones.
