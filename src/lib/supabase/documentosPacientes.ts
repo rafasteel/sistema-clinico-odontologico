@@ -1,3 +1,4 @@
+import { cargarListasOperativas } from "./listasOperativas";
 import { crearClienteSupabase } from "@/lib/supabase/client";
 import { obtenerPerfilActual } from "@/lib/supabase/perfil";
 
@@ -141,38 +142,11 @@ async function agregarUrlsFirmadas(documentos: DocumentoPacienteSupabase[]) {
 }
 
 export async function listarDocumentosPacienteSupabase(pacienteId: string) {
-    const supabase = crearClienteSupabase();
-    const { clinicaId } = await obtenerContextoClinica();
-
-    const { data, error } = await supabase
-        .from("documentos_pacientes")
-        .select("*")
-        .eq("clinica_id", clinicaId)
-        .eq("paciente_id", pacienteId)
-        .neq("estado_documento", "Eliminado")
-        .order("fecha", { ascending: false })
-        .order("hora", { ascending: false });
-
-    if (error) throw new Error(error.message);
-
-    return agregarUrlsFirmadas((data || []) as DocumentoPacienteSupabase[]);
+    return agregarUrlsFirmadas((await cargarListasOperativas(["documentos_pacientes"], { paciente_id: pacienteId })).documentos_pacientes);
 }
 
 export async function listarDocumentosSupabase() {
-    const supabase = crearClienteSupabase();
-    const { clinicaId } = await obtenerContextoClinica();
-
-    const { data, error } = await supabase
-        .from("documentos_pacientes")
-        .select("*")
-        .eq("clinica_id", clinicaId)
-        .eq("estado_documento", "Activo")
-        .order("fecha", { ascending: false })
-        .order("hora", { ascending: false });
-
-    if (error) throw new Error(error.message);
-
-    return agregarUrlsFirmadas((data || []) as DocumentoPacienteSupabase[]);
+    return agregarUrlsFirmadas((await cargarListasOperativas(["documentos_pacientes"], { estado_documento: "Activo" })).documentos_pacientes);
 }
 
 export async function obtenerDocumentoPacienteSupabase(id: string) {

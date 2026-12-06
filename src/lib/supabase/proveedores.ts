@@ -1,3 +1,4 @@
+import { cargarListasOperativas } from "./listasOperativas";
 import { crearClienteSupabase } from "@/lib/supabase/client";
 import { obtenerPerfilActual } from "@/lib/supabase/perfil";
 import { ejecutarOperacionClinica } from "@/lib/supabase/operaciones";
@@ -138,11 +139,7 @@ async function obtenerContextoClinica() {
 }
 
 export async function listarProveedoresSupabase() {
-    const supabase = crearClienteSupabase();
-    const { clinicaId } = await obtenerContextoClinica();
-    const { data, error } = await supabase.from("proveedores").select("*").eq("clinica_id", clinicaId).order("nombre", { ascending: true });
-    if (error) throw new Error(error.message);
-    return (data || []) as ProveedorSupabase[];
+    return (await cargarListasOperativas(["proveedores"])).proveedores;
 }
 
 export async function crearProveedorSupabase(formulario: FormularioProveedorSupabase) {

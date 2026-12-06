@@ -1,9 +1,10 @@
 "use client";
+import { cargarListasOperativas } from "@/lib/supabase/listasOperativas";
 
 import { useCargaInicial } from "@/hooks/useCargaInicial";
 import { resumirVentas, esAbonoVenta } from "@/lib/resumenFinanciero";
 import Link from "next/link";
-import { FormEvent, useMemo, useState } from "react";
+import { FormEvent, useMemo, useRef, useState } from "react";
 import { listarTratamientosCobroSupabase, type TratamientoCobro } from "@/lib/supabase/tratamientosCobro";
 import {
     BadgeDollarSign,
@@ -22,6 +23,7 @@ import {
     X,
 } from "lucide-react";
 import AppShell from "@/components/AppShell";
+import EstadoCargaOperativa from "@/components/EstadoCargaOperativa";
 import {
     ConfiguracionClinica,
     CONFIGURACION_PREDETERMINADA,
@@ -36,8 +38,6 @@ import {
 } from "@/lib/supabase/citas";
 import {
     anularVentaSupabase,
-    listarCuentasCobrarSupabase,
-    listarVentasSupabase,
     registrarAbonoCuentaSupabase,
     registrarVentaSupabase,
     type CuentaCobrarSupabase,
@@ -358,6 +358,7 @@ export default function CajaPage() {
     const [tratamientosCobro, setTratamientosCobro] = useState<TratamientoCobro[]>([]);
     const [guardando, setGuardando] = useState(false);
     const [error, setError] = useState("");
+    const [errorCarga, setErrorCarga] = useState("");
 
     const posesActivos: POSClinica[] = (configuracion.poses || []).filter(
         (pos) => pos.activo
@@ -365,9 +366,13 @@ export default function CajaPage() {
 
     const posPredeterminadoId = posesActivos[0]?.id || "";
 
+    const cargaActual = useRef(0);
+
     async function cargarDatos() {
+        const carga = ++cargaActual.current;
         setCargando(true);
         setError("");
+        setErrorCarga("");
 
         try {
             const usuarioGuardado = localStorage.getItem("usuario_sistema_clinico");
@@ -399,32 +404,33 @@ export default function CajaPage() {
 
             const [
                 citasSupabase,
-                ventasSupabase,
-                cuentasSupabase,
+                listas,
                 productosSupabase,
                 tratamientosSupabase,
             ] = await Promise.all([
                 listarCitasCobroSupabase(),
-                listarVentasSupabase(),
-                listarCuentasCobrarSupabase(),
+                cargarListasOperativas(["ventas", "cuentas_cobrar"]),
                 listarProductosActivosVentaSupabase(),
                 listarTratamientosCobroSupabase(),
             ]);
 
+            if (carga !== cargaActual.current) return;
             setCitas(citasSupabase.map(convertirCita));
-            setVentas(ventasSupabase.map(convertirVenta));
-            setCuentas(cuentasSupabase.map(convertirCuenta));
+            setVentas(listas.ventas.map(convertirVenta));
+            setCuentas(listas.cuentas_cobrar.map(convertirCuenta));
             setProductos(productosSupabase.map(convertirProducto));
             setTratamientosCobro(tratamientosSupabase);
         } catch (errorActual) {
+            if (carga !== cargaActual.current) return;
             const mensaje =
                 errorActual instanceof Error
                     ? errorActual.message
                     : "No se pudo cargar caja desde Supabase.";
 
             setError(mensaje);
+            setErrorCarga(mensaje);
         } finally {
-            setCargando(false);
+            if (carga === cargaActual.current) setCargando(false);
         }
     }
 
@@ -920,6 +926,8 @@ export default function CajaPage() {
             normalizarTexto(venta.posBanco).includes(texto)
         );
     });
+
+    if (cargando || errorCarga) return <AppShell titulo="Caja y venta" descripcion="Consulta de registros" moduloActivo="Caja y venta"><EstadoCargaOperativa cargando={cargando} error={errorCarga} recargar={() => void cargarDatos()} /></AppShell>;
 
     return (
         <AppShell

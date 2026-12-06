@@ -1,4 +1,5 @@
 "use client";
+import { cargarListasOperativas } from "@/lib/supabase/listasOperativas";
 
 import { usePerfilSistema } from "@/components/AccesoSistema";
 import { consultarSegunRol, puedeAccederRuta } from "@/lib/permisos";
@@ -24,8 +25,6 @@ import {
     type CitaSupabase,
 } from "@/lib/supabase/citas";
 import {
-    listarAbonosCuentaSupabase,
-    listarCuentasCobrarSupabase,
     type CuentaCobrarSupabase,
 } from "@/lib/supabase/finanzas";
 import {
@@ -540,41 +539,25 @@ export default function NotificacionesPage() {
 
             const [
                 citas,
-                cuentasCobrar,
+                listas,
                 cuentasPagar,
                 productos,
                 gastos,
                 cierres,
             ] = await Promise.all([
                 consultarSegunRol(perfil.rol, "citas", () => listarCitasSupabase(hoy, enTresDias)),
-                listarCuentasCobrarSupabase(),
+                cargarListasOperativas(["cuentas_cobrar", "abonos_cuentas_cobrar"]),
                 consultarSegunRol(perfil.rol, "cuentasPagar", () => listarCuentasPagarSupabase()),
                 consultarSegunRol(perfil.rol, "productos", () => listarProductosInventarioSupabase()),
                 consultarSegunRol(perfil.rol, "gastos", () => listarGastosSupabase(mesActualLocal())),
                 consultarSegunRol(perfil.rol, "cierres", () => listarCierresCajaSupabase()),
             ]);
 
-            const cuentasConSaldo = cuentasCobrar.filter(
-                (cuenta) =>
-                    cuenta.estado !== "Pagada" &&
-                    cuenta.estado !== "Anulada" &&
-                    numero(cuenta.saldo) > 0
-            );
-
+            const cuentasCobrar = listas.cuentas_cobrar;
             const abonosPorCuenta: Record<string, number> = {};
-
-            await Promise.all(
-                cuentasConSaldo.map(async (cuenta) => {
-                    try {
-                        const abonos = await listarAbonosCuentaSupabase(cuenta.id);
-                        abonosPorCuenta[cuenta.id] = abonos.filter(
-                            (abono) => abono.estado !== "Anulado"
-                        ).length;
-                    } catch {
-                        abonosPorCuenta[cuenta.id] = 0;
-                    }
-                })
-            );
+            for (const abono of listas.abonos_cuentas_cobrar) if (abono.estado !== "Anulado") {
+                abonosPorCuenta[abono.cuenta_id] = (abonosPorCuenta[abono.cuenta_id] || 0) + 1;
+            }
 
             setNotificaciones(
                 generarNotificacionesSupabase({

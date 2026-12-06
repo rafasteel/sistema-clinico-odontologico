@@ -1,9 +1,10 @@
 "use client";
+import { cargarListasOperativas } from "@/lib/supabase/listasOperativas";
 
 import { useCargaInicial } from "@/hooks/useCargaInicial";
 import { resumirVentas } from "@/lib/resumenFinanciero";
 import Link from "next/link";
-import { FormEvent, useMemo, useState } from "react";
+import { FormEvent, useMemo, useRef, useState } from "react";
 import { useParams } from "next/navigation";
 import {
     Activity,
@@ -37,7 +38,6 @@ import {
     obtenerConfiguracionClinica,
 } from "@/lib/configuracionClinica";
 import { obtenerConfiguracionClinicaSupabase } from "@/lib/supabase/configuracionClinica";
-import { crearClienteSupabase } from "@/lib/supabase/client";
 import {
     obtenerPacienteSupabase,
     type PacienteSupabase,
@@ -49,9 +49,6 @@ import {
     crearNotaClinicaSupabase,
     crearRecetaSupabase,
     crearTratamientoSupabase,
-    listarNotasClinicasPacienteSupabase,
-    listarRecetasPacienteSupabase,
-    listarTratamientosPacienteSupabase,
     type NotaClinicaSupabase,
     type RecetaSupabase,
     type TratamientoSupabase,
@@ -438,56 +435,6 @@ function convertirCuentaSupabase(data: Record<string, unknown>): CuentaPorCobrar
     };
 }
 
-async function listarCitasPacienteSupabaseDirecto(pacienteId: string) {
-    const supabase = crearClienteSupabase();
-
-    const { data, error } = await supabase
-        .from("citas")
-        .select("*")
-        .eq("paciente_id", pacienteId)
-        .order("fecha", { ascending: false })
-        .order("hora", { ascending: false });
-
-    if (error) throw new Error(error.message);
-
-    return (data || []).map((item) =>
-        convertirCitaSupabase(item as Record<string, unknown>)
-    );
-}
-
-async function listarVentasPacienteSupabaseDirecto(pacienteId: string) {
-    const supabase = crearClienteSupabase();
-
-    const { data, error } = await supabase
-        .from("ventas")
-        .select("*")
-        .eq("paciente_id", pacienteId)
-        .order("fecha", { ascending: false })
-        .order("hora", { ascending: false });
-
-    if (error) throw new Error(error.message);
-
-    return (data || []).map((item) =>
-        convertirVentaSupabase(item as Record<string, unknown>)
-    );
-}
-
-async function listarCuentasPacienteSupabaseDirecto(pacienteId: string) {
-    const supabase = crearClienteSupabase();
-
-    const { data, error } = await supabase
-        .from("cuentas_cobrar")
-        .select("*")
-        .eq("paciente_id", pacienteId)
-        .order("fecha", { ascending: false });
-
-    if (error) throw new Error(error.message);
-
-    return (data || []).map((item) =>
-        convertirCuentaSupabase(item as Record<string, unknown>)
-    );
-}
-
 function convertirNotaClinicaSupabase(nota: NotaClinicaSupabase): NotaClinica {
     return {
         id: nota.id,
@@ -563,7 +510,10 @@ export default function PerfilPacientePage() {
     const [formularioReceta, setFormularioReceta] =
         useState<FormularioReceta>(formularioRecetaVacio);
 
+    const cargaActual = useRef(0);
+
     async function cargarPerfilPaciente() {
+        const carga = ++cargaActual.current;
         setCargandoPerfil(true);
         setErrorPerfil("");
 
@@ -574,24 +524,16 @@ export default function PerfilPacientePage() {
                 setConfiguracion(obtenerConfiguracionClinica());
             }
 
-            const [
-                pacienteSupabase,
-                notasSupabase,
-                tratamientosSupabase,
-                recetasSupabase,
-                citasSupabase,
-                ventasSupabase,
-                cuentasSupabase,
-            ] = await Promise.all([
+            const [pacienteSupabase, listas] = await Promise.all([
                 obtenerPacienteSupabase(pacienteId),
-                listarNotasClinicasPacienteSupabase(pacienteId),
-                listarTratamientosPacienteSupabase(pacienteId),
-                listarRecetasPacienteSupabase(pacienteId),
-                listarCitasPacienteSupabaseDirecto(pacienteId),
-                listarVentasPacienteSupabaseDirecto(pacienteId),
-                listarCuentasPacienteSupabaseDirecto(pacienteId),
+                cargarListasOperativas(["notas_clinicas", "tratamientos", "recetas", "citas", "ventas", "cuentas_cobrar"], { paciente_id: pacienteId }),
             ]);
+            const { notas_clinicas: notasSupabase, tratamientos: tratamientosSupabase, recetas: recetasSupabase } = listas;
+            const citasSupabase = listas.citas.map(item => convertirCitaSupabase(item as unknown as Record<string, unknown>));
+            const ventasSupabase = listas.ventas.map(item => convertirVentaSupabase(item as unknown as Record<string, unknown>));
+            const cuentasSupabase = listas.cuentas_cobrar.map(item => convertirCuentaSupabase(item as unknown as Record<string, unknown>));
 
+            if (carga !== cargaActual.current) return;
             setPaciente(convertirPacienteSupabase(pacienteSupabase));
             setNotas(notasSupabase.map(convertirNotaClinicaSupabase));
             setTratamientos(
@@ -602,6 +544,7 @@ export default function PerfilPacientePage() {
             setVentas(ventasSupabase);
             setCuentas(cuentasSupabase);
         } catch (error) {
+            if (carga !== cargaActual.current) return;
             const mensaje =
                 error instanceof Error
                     ? error.message
@@ -616,7 +559,7 @@ export default function PerfilPacientePage() {
             setCuentas([]);
             setErrorPerfil(mensaje);
         } finally {
-            setCargandoPerfil(false);
+            if (carga === cargaActual.current) setCargandoPerfil(false);
         }
     }
 

@@ -1,8 +1,9 @@
 "use client";
+import { cargarListasOperativas } from "@/lib/supabase/listasOperativas";
 
 import { useCargaInicial } from "@/hooks/useCargaInicial";
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { useParams } from "next/navigation";
 import {
     ArrowLeft,
@@ -22,8 +23,6 @@ import {
     type PacienteSupabase,
 } from "@/lib/supabase/pacientes";
 import {
-    listarAbonosCuentaSupabase,
-    listarCuentasPacienteSupabase,
     type AbonoCuentaSupabase,
     type CuentaCobrarSupabase,
     type EstadoCuentaCobrarSupabase,
@@ -218,7 +217,10 @@ export default function EstadoCuentaPacientePage() {
     const [cargando, setCargando] = useState(true);
     const [error, setError] = useState("");
 
+    const cargaActual = useRef(0);
+
     async function cargarDatos() {
+        const carga = ++cargaActual.current;
         setCargando(true);
         setError("");
 
@@ -229,23 +231,22 @@ export default function EstadoCuentaPacientePage() {
                 setConfiguracion(obtenerConfiguracionClinica());
             }
 
-            const pacienteSupabase = await obtenerPacienteSupabase(pacienteId);
-            const cuentasSupabase = await listarCuentasPacienteSupabase(pacienteId);
+            const [pacienteSupabase, listas] = await Promise.all([
+                obtenerPacienteSupabase(pacienteId),
+                cargarListasOperativas(["cuentas_cobrar", "abonos_cuentas_cobrar"], { paciente_id: pacienteId }),
+            ]);
+            const abonosPorCuenta = new Map<string, AbonoCuentaSupabase[]>();
+            for (const abono of listas.abonos_cuentas_cobrar) {
+                const grupo = abonosPorCuenta.get(abono.cuenta_id) || [];
+                grupo.push(abono); abonosPorCuenta.set(abono.cuenta_id, grupo);
+            }
+            const cuentasConAbonos = listas.cuentas_cobrar.map(cuenta => convertirCuenta(cuenta, (abonosPorCuenta.get(cuenta.id) || []).map(convertirAbono)));
 
-            const cuentasConAbonos = await Promise.all(
-                cuentasSupabase.map(async (cuenta) => {
-                    const abonosSupabase = await listarAbonosCuentaSupabase(cuenta.id);
-
-                    return convertirCuenta(
-                        cuenta,
-                        abonosSupabase.map(convertirAbono)
-                    );
-                })
-            );
-
+            if (carga !== cargaActual.current) return;
             setPaciente(convertirPaciente(pacienteSupabase));
             setCuentas(cuentasConAbonos);
         } catch (errorActual) {
+            if (carga !== cargaActual.current) return;
             const mensaje =
                 errorActual instanceof Error
                     ? errorActual.message
@@ -255,7 +256,7 @@ export default function EstadoCuentaPacientePage() {
             setPaciente(null);
             setCuentas([]);
         } finally {
-            setCargando(false);
+            if (carga === cargaActual.current) setCargando(false);
         }
     }
 

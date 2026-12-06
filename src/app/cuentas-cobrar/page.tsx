@@ -1,10 +1,11 @@
 "use client";
+import { cargarListasOperativas } from "@/lib/supabase/listasOperativas";
 
 import { useCargaInicial } from "@/hooks/useCargaInicial";
 import { usePerfilSistema } from "@/components/AccesoSistema";
 import { puedeAccederRuta } from "@/lib/permisos";
 import Link from "next/link";
-import { FormEvent, useMemo, useState } from "react";
+import { FormEvent, useMemo, useRef, useState } from "react";
 import {
     AlertTriangle,
     ArrowRight,
@@ -22,6 +23,7 @@ import {
     XCircle,
 } from "lucide-react";
 import AppShell from "@/components/AppShell";
+import EstadoCargaOperativa from "@/components/EstadoCargaOperativa";
 import {
     ConfiguracionClinica,
     CONFIGURACION_PREDETERMINADA,
@@ -32,15 +34,12 @@ import { obtenerConfiguracionClinicaSupabase } from "@/lib/supabase/configuracio
 import {
     anularCuentaCobrarSupabase,
     anularAbonoCuentaSupabase,
-    listarAbonosCuentaSupabase,
-    listarCuentasCobrarSupabase,
     registrarAbonoCuentaSupabase,
     type AbonoCuentaSupabase,
     type CuentaCobrarSupabase,
     type EstadoCuentaCobrarSupabase,
 } from "@/lib/supabase/finanzas";
 import {
-    listarPacientesSupabase,
     type PacienteSupabase,
 } from "@/lib/supabase/pacientes";
 
@@ -258,15 +257,20 @@ export default function CuentasCobrarPage() {
     const [cargando, setCargando] = useState(true);
     const [guardando, setGuardando] = useState(false);
     const [error, setError] = useState("");
+    const [errorCarga, setErrorCarga] = useState("");
 
     const posesActivos: POSClinica[] = (configuracion.poses || []).filter(
         (pos) => pos.activo
     );
     const posPredeterminadoId = posesActivos[0]?.id || "";
 
+    const cargaActual = useRef(0);
+
     async function cargarDatos() {
+        const carga = ++cargaActual.current;
         setCargando(true);
         setError("");
+        setErrorCarga("");
 
         try {
             let configuracionActual: ConfiguracionClinica;
@@ -290,40 +294,26 @@ export default function CuentasCobrarPage() {
             const usuarioGuardado = localStorage.getItem("usuario_sistema_clinico");
             setUsuario(usuarioGuardado ? (JSON.parse(usuarioGuardado) as UsuarioSistema) : null);
 
-            const [cuentasSupabase, pacientesSupabase] = await Promise.all([
-                listarCuentasCobrarSupabase(),
-                listarPacientesSupabase(),
-            ]);
-
-            const cuentasConAbonos = await Promise.all(
-                cuentasSupabase.map(async (cuenta) => {
-                    try {
-                        const abonosSupabase = await listarAbonosCuentaSupabase(
-                            cuenta.id
-                        );
-
-                        return convertirCuenta(
-                            cuenta,
-                            abonosSupabase.map(convertirAbono)
-                        );
-                    } catch {
-                        return convertirCuenta(cuenta, []);
-                    }
-                })
-            );
-
-            setCuentas(cuentasConAbonos);
-            setPacientes(pacientesSupabase);
-            setMesFiltro((mesActual) => mesActual || fechaHoyLocal().slice(0, 7));
+            const listas = await cargarListasOperativas(perfil.rol === "CAJA" ? ["cuentas_cobrar", "abonos_cuentas_cobrar"] : ["cuentas_cobrar", "abonos_cuentas_cobrar", "pacientes"]);
+            const abonosPorCuenta = new Map<string, AbonoCuentaSupabase[]>();
+            for (const abono of listas.abonos_cuentas_cobrar) {
+                const grupo = abonosPorCuenta.get(abono.cuenta_id) || [];
+                grupo.push(abono); abonosPorCuenta.set(abono.cuenta_id, grupo);
+            }
+            if (carga !== cargaActual.current) return;
+            setCuentas(listas.cuentas_cobrar.map(cuenta => convertirCuenta(cuenta, (abonosPorCuenta.get(cuenta.id) || []).map(convertirAbono))));
+            setPacientes(listas.pacientes);
         } catch (errorActual) {
+            if (carga !== cargaActual.current) return;
             const mensaje =
                 errorActual instanceof Error
                     ? errorActual.message
                     : "No se pudieron cargar las cuentas por cobrar desde Supabase.";
 
             setError(mensaje);
+            setErrorCarga(mensaje);
         } finally {
-            setCargando(false);
+            if (carga === cargaActual.current) setCargando(false);
         }
     }
 
@@ -479,11 +469,6 @@ export default function CuentasCobrarPage() {
         }
     }
 
-    async function recalcularEstados() {
-        await cargarDatos();
-        alert("Estados actualizados desde Supabase correctamente.");
-    }
-
     async function anularAbono(abono: AbonoCuenta) {
         if (!window.confirm("¿Anular este abono y devolver su monto al saldo pendiente?")) return;
         setGuardando(true);
@@ -588,6 +573,8 @@ export default function CuentasCobrarPage() {
         ? (cuentaSeleccionada.saldo || 0) - montoAbono
         : 0;
 
+    if (cargando || errorCarga) return <AppShell titulo="Cuentas por Cobrar" descripcion="Consulta de registros" moduloActivo="Cuentas por Cobrar"><EstadoCargaOperativa cargando={cargando} error={errorCarga} recargar={() => void cargarDatos()} /></AppShell>;
+
     return (
         <AppShell
             titulo="Cuentas por Cobrar"
@@ -626,7 +613,7 @@ export default function CuentasCobrarPage() {
                 <div className="flex flex-wrap gap-2">
                     <button
                         type="button"
-                        onClick={recalcularEstados}
+                        onClick={() => void cargarDatos()}
                         disabled={cargando || guardando}
                         className="flex items-center gap-2 rounded-xl bg-white px-4 py-3 text-[12px] font-bold text-slate-700 shadow-sm hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-60"
                     >
@@ -666,9 +653,9 @@ export default function CuentasCobrarPage() {
                                 Clínica: {configuracion.nombreClinica}
                             </span>
 
-                            <span className="rounded-xl bg-white/10 px-3 py-2 text-xs font-bold text-white/70">
+                            {perfil.rol !== "CAJA" && <span className="rounded-xl bg-white/10 px-3 py-2 text-xs font-bold text-white/70">
                                 Pacientes registrados: {pacientes.length}
-                            </span>
+                            </span>}
 
                             <span className="rounded-xl bg-white/10 px-3 py-2 text-xs font-bold text-white/70">
                                 Cuentas activas: {cuentasActivas.length}

@@ -81,3 +81,5 @@ La [fase 5 de concordancia entre atención y cobros](docs/segunda-auditoria-fase
 La [fase 6 de validación y publicación](docs/segunda-auditoria-fase-6.md) cierra la segunda auditoría con 400 pruebas automatizadas, regresiones SQL, comprobaciones de concurrencia y Storage por API y revisión de los cinco perfiles en la aplicación publicada.
 
 El [plan de la tercera auditoría](docs/tercera-auditoria.md) sigue los hallazgos C01–C07. Su [fase 1 de seguridad y permisos](docs/tercera-auditoria-fase-1.md) restringe las órdenes de estudio a los perfiles autorizados y retira `TRUNCATE` de los roles de aplicación en las tablas actuales y los defaults de las migraciones.
+
+La [fase 2 de listas completas y totales correctos](docs/tercera-auditoria-fase-2.md) corrige C01 mediante capturas operativas paginadas, conteos y totales verificados, búsquedas e historiales completos y reintentos explícitos ante errores de carga.

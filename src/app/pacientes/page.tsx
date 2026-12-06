@@ -1,8 +1,9 @@
 "use client";
+import { cargarListasOperativas } from "@/lib/supabase/listasOperativas";
 
 import { useCargaInicial } from "@/hooks/useCargaInicial";
 import Link from "next/link";
-import { FormEvent, useMemo, useState } from "react";
+import { FormEvent, useMemo, useRef, useState } from "react";
 import {
     AlertTriangle,
     BadgeDollarSign,
@@ -25,6 +26,7 @@ import {
     X,
 } from "lucide-react";
 import AppShell from "@/components/AppShell";
+import EstadoCargaOperativa from "@/components/EstadoCargaOperativa";
 import {
     ConfiguracionClinica,
     CONFIGURACION_PREDETERMINADA,
@@ -35,11 +37,9 @@ import {
     actualizarPacienteSupabase,
     cambiarEstadoPacienteSupabase,
     crearPacienteSupabase,
-    listarPacientesSupabase,
     type EstadoRegistroClinico,
     type PacienteSupabase,
 } from "@/lib/supabase/pacientes";
-import { listarCuentasCobrarSupabase } from "@/lib/supabase/finanzas";
 
 type Paciente = {
     id: string;
@@ -324,7 +324,10 @@ export default function PacientesPage() {
     const [guardando, setGuardando] = useState(false);
     const [errorCarga, setErrorCarga] = useState("");
 
+    const cargaActual = useRef(0);
+
     async function cargarPacientes() {
+        const carga = ++cargaActual.current;
         setCargandoDatos(true);
         setErrorCarga("");
 
@@ -335,15 +338,13 @@ export default function PacientesPage() {
                 setConfiguracion(obtenerConfiguracionClinica());
             }
 
-            const [listaSupabase, cuentasSupabase] = await Promise.all([
-                listarPacientesSupabase(),
-                listarCuentasCobrarSupabase(),
-            ]);
+            const { pacientes: listaSupabase, cuentas_cobrar: cuentasSupabase } = await cargarListasOperativas(["pacientes", "cuentas_cobrar"]);
             const lista = listaSupabase.map(convertirPacienteSupabase);
             const cuentas = (cuentasSupabase || []).map((cuenta) =>
                 convertirCuentaCobrarSupabase(cuenta as Record<string, unknown>)
             );
 
+            if (carga !== cargaActual.current) return;
             setPacientes(lista);
             setCuentasCobrar(cuentas);
             setPacienteSeleccionadoId((seleccionadoActual) => {
@@ -354,6 +355,7 @@ export default function PacientesPage() {
                 return lista[0]?.id || "";
             });
         } catch (error) {
+            if (carga !== cargaActual.current) return;
             const mensaje =
                 error instanceof Error
                     ? error.message
@@ -361,7 +363,7 @@ export default function PacientesPage() {
 
             setErrorCarga(mensaje);
         } finally {
-            setCargandoDatos(false);
+            if (carga === cargaActual.current) setCargandoDatos(false);
         }
     }
 
@@ -536,6 +538,8 @@ export default function PacientesPage() {
     );
 
     const pacientesConAlertas = pacientes.filter(pacienteTieneAlertas).length;
+
+    if (cargandoDatos || errorCarga) return <AppShell titulo="Pacientes" descripcion="Consulta de registros" moduloActivo="Pacientes"><EstadoCargaOperativa cargando={cargandoDatos} error={errorCarga} recargar={() => void cargarPacientes()} /></AppShell>;
 
     return (
         <AppShell

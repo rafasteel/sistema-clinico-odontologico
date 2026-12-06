@@ -1,3 +1,4 @@
+import { cargarListasOperativas } from "./listasOperativas";
 import { crearClienteSupabase } from "@/lib/supabase/client";
 import { obtenerPerfilActual } from "@/lib/supabase/perfil";
 
@@ -110,36 +111,11 @@ function validarFormulario(formulario: FormularioOrdenEstudioSupabase) {
 }
 
 export async function listarOrdenesEstudioSupabase() {
-    const supabase = crearClienteSupabase();
-    const { clinicaId } = await obtenerContextoClinica();
-
-    const { data, error } = await supabase
-        .from("ordenes_estudio")
-        .select("*")
-        .eq("clinica_id", clinicaId)
-        .order("fecha", { ascending: false })
-        .order("hora", { ascending: false });
-
-    if (error) throw new Error(error.message);
-
-    return (data || []) as OrdenEstudioSupabase[];
+    return (await cargarListasOperativas(["ordenes_estudio"])).ordenes_estudio;
 }
 
 export async function listarOrdenesEstudioPacienteSupabase(pacienteId: string) {
-    const supabase = crearClienteSupabase();
-    const { clinicaId } = await obtenerContextoClinica();
-
-    const { data, error } = await supabase
-        .from("ordenes_estudio")
-        .select("*")
-        .eq("clinica_id", clinicaId)
-        .eq("paciente_id", pacienteId)
-        .order("fecha", { ascending: false })
-        .order("hora", { ascending: false });
-
-    if (error) throw new Error(error.message);
-
-    return (data || []) as OrdenEstudioSupabase[];
+    return (await cargarListasOperativas(["ordenes_estudio"], { paciente_id: pacienteId })).ordenes_estudio;
 }
 
 export async function obtenerOrdenEstudioSupabase(id: string) {

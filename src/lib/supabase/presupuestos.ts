@@ -1,5 +1,4 @@
-import { crearClienteSupabase } from "@/lib/supabase/client";
-import { obtenerPerfilActual } from "@/lib/supabase/perfil";
+import { cargarListasOperativas } from "./listasOperativas";
 import { ejecutarOperacionClinica } from "@/lib/supabase/operaciones";
 
 export type CaraDentalSupabase = "sup" | "der" | "inf" | "izq" | "centro";
@@ -81,47 +80,22 @@ export type FormularioPresupuestoSupabase = {
     items: FormularioItemPresupuestoSupabase[];
 };
 
-async function obtenerContextoClinica() {
-    const { perfil, error } = await obtenerPerfilActual();
-    if (error || !perfil) throw new Error("No se encontró el perfil activo del usuario.");
-    if (!perfil.clinica_id) throw new Error("Este usuario no tiene clínica asignada.");
-    return { perfil, clinicaId: perfil.clinica_id };
+function adjuntarItems(presupuestos: PresupuestoSupabase[], items: ItemPresupuestoSupabase[]) {
+    const grupos = new Map<string, ItemPresupuestoSupabase[]>();
+    for (const item of items) { const grupo = grupos.get(item.presupuesto_id) || []; grupo.push(item); grupos.set(item.presupuesto_id, grupo); }
+    return presupuestos.map(p => ({ ...p, items: grupos.get(p.id) || [] }));
 }
-
-async function adjuntarItems(presupuestos: PresupuestoSupabase[]) {
-    if (presupuestos.length === 0) return [];
-    const supabase = crearClienteSupabase();
-    const ids = presupuestos.map((p) => p.id);
-    const { data, error } = await supabase.from("presupuesto_items").select("*").in("presupuesto_id", ids).order("orden", { ascending: true });
-    if (error) throw new Error(error.message);
-    const items = (data || []) as ItemPresupuestoSupabase[];
-    return presupuestos.map((p) => ({ ...p, items: items.filter((i) => i.presupuesto_id === p.id) }));
-}
-
 export async function listarPresupuestosSupabase() {
-    const supabase = crearClienteSupabase();
-    const { clinicaId } = await obtenerContextoClinica();
-    const { data, error } = await supabase.from("presupuestos").select("*").eq("clinica_id", clinicaId).order("fecha", { ascending: false }).order("hora", { ascending: false });
-    if (error) throw new Error(error.message);
-    return adjuntarItems((data || []) as PresupuestoSupabase[]);
+    const r = await cargarListasOperativas(["presupuestos", "presupuesto_items"]);
+    return adjuntarItems(r.presupuestos, r.presupuesto_items);
 }
-
 export async function listarPresupuestosPacienteSupabase(pacienteId: string) {
-    const supabase = crearClienteSupabase();
-    const { clinicaId } = await obtenerContextoClinica();
-    const { data, error } = await supabase.from("presupuestos").select("*").eq("clinica_id", clinicaId).eq("paciente_id", pacienteId).order("fecha", { ascending: false }).order("hora", { ascending: false });
-    if (error) throw new Error(error.message);
-    return adjuntarItems((data || []) as PresupuestoSupabase[]);
+    const r = await cargarListasOperativas(["presupuestos", "presupuesto_items"], { paciente_id: pacienteId });
+    return adjuntarItems(r.presupuestos, r.presupuesto_items);
 }
-
 export async function obtenerPresupuestoSupabase(id: string) {
-    const supabase = crearClienteSupabase();
-    const { clinicaId } = await obtenerContextoClinica();
-    const { data, error } = await supabase.from("presupuestos").select("*").eq("clinica_id", clinicaId).eq("id", id).maybeSingle();
-    if (error) throw new Error(error.message);
-    if (!data) return null;
-    const [presupuesto] = await adjuntarItems([data as PresupuestoSupabase]);
-    return presupuesto;
+    const r = await cargarListasOperativas(["presupuestos", "presupuesto_items"], { presupuesto_id: id });
+    return adjuntarItems(r.presupuestos, r.presupuesto_items)[0] || null;
 }
 
 export async function crearPresupuestoSupabase(formulario: FormularioPresupuestoSupabase) {

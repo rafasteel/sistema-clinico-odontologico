@@ -1,3 +1,4 @@
+import { cargarListasOperativas } from "./listasOperativas";
 import { crearClienteSupabase } from "@/lib/supabase/client";
 import { obtenerPerfilActual } from "@/lib/supabase/perfil";
 import { ejecutarOperacionClinica } from "@/lib/supabase/operaciones";
@@ -127,20 +128,7 @@ async function obtenerContextoClinica() {
 }
 
 export async function listarNotasClinicasPacienteSupabase(pacienteId: string) {
-    const supabase = crearClienteSupabase();
-    const { clinicaId } = await obtenerContextoClinica();
-
-    const { data, error } = await supabase
-        .from("notas_clinicas")
-        .select("*")
-        .eq("clinica_id", clinicaId)
-        .eq("paciente_id", pacienteId)
-        .order("fecha", { ascending: false })
-        .order("hora", { ascending: false });
-
-    if (error) throw new Error(error.message);
-
-    return (data || []) as NotaClinicaSupabase[];
+    return (await cargarListasOperativas(["notas_clinicas"], { paciente_id: pacienteId })).notas_clinicas;
 }
 
 export async function crearNotaClinicaSupabase(
@@ -212,20 +200,7 @@ export async function anularNotaClinicaSupabase(id: string) {
 }
 
 export async function listarTratamientosPacienteSupabase(pacienteId: string) {
-    const supabase = crearClienteSupabase();
-    const { clinicaId } = await obtenerContextoClinica();
-
-    const { data, error } = await supabase
-        .from("tratamientos")
-        .select("*")
-        .eq("clinica_id", clinicaId)
-        .eq("paciente_id", pacienteId)
-        .order("fecha", { ascending: false })
-        .order("creado_en", { ascending: false });
-
-    if (error) throw new Error(error.message);
-
-    return (data || []) as TratamientoSupabase[];
+    return (await cargarListasOperativas(["tratamientos"], { paciente_id: pacienteId })).tratamientos;
 }
 
 export async function crearTratamientoSupabase(formulario: FormularioTratamientoSupabase) {
@@ -241,20 +216,7 @@ export async function cambiarEstadoTratamientoSupabase(id: string, estado: Estad
 }
 
 export async function listarRecetasPacienteSupabase(pacienteId: string) {
-    const supabase = crearClienteSupabase();
-    const { clinicaId } = await obtenerContextoClinica();
-
-    const { data, error } = await supabase
-        .from("recetas")
-        .select("*")
-        .eq("clinica_id", clinicaId)
-        .eq("paciente_id", pacienteId)
-        .order("fecha", { ascending: false })
-        .order("hora", { ascending: false });
-
-    if (error) throw new Error(error.message);
-
-    return (data || []) as RecetaSupabase[];
+    return (await cargarListasOperativas(["recetas"], { paciente_id: pacienteId })).recetas;
 }
 
 export async function crearRecetaSupabase(formulario: FormularioRecetaSupabase) {

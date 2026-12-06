@@ -1,4 +1,5 @@
 "use client";
+import { cargarListasOperativas } from "@/lib/supabase/listasOperativas";
 
 import { useCargaInicial } from "@/hooks/useCargaInicial";
 import Link from "next/link";
@@ -36,22 +37,15 @@ import {
     type PacienteSupabase,
 } from "@/lib/supabase/pacientes";
 import {
-    listarCitasPacienteSupabase,
     type CitaSupabase,
     type EstadoCitaSupabase,
 } from "@/lib/supabase/citas";
 import {
-    listarNotasClinicasPacienteSupabase,
-    listarRecetasPacienteSupabase,
-    listarTratamientosPacienteSupabase,
     type NotaClinicaSupabase,
     type RecetaSupabase,
     type TratamientoSupabase,
 } from "@/lib/supabase/perfilPaciente";
 import {
-    listarVentasPacienteSupabase,
-    listarCuentasPacienteSupabase,
-    listarAbonosPacienteSupabase,
     type AbonoCuentaSupabase,
     type CuentaCobrarSupabase,
     type EstadoCuentaCobrarSupabase,
@@ -628,33 +622,15 @@ export default function LineaTiempoPacientePage() {
                 setConfiguracion(obtenerConfiguracionClinica());
             }
 
-            const [
-                pacienteSupabase,
-                citasSupabase,
-                notasSupabase,
-                tratamientosSupabase,
-                recetasSupabase,
-                ventasSupabase,
-                cuentasSupabase,
-                abonosSupabase,
-                presupuestosSupabase,
-                documentosSupabase,
-                ordenesEstudioSupabase,
-                odontogramaSupabase,
-            ] = await Promise.all([
+            const [pacienteSupabase, listas, presupuestosSupabase, documentosSupabase, ordenesEstudioSupabase, odontogramaSupabase] = await Promise.all([
                 obtenerPacienteSupabase(pacienteId),
-                listarCitasPacienteSupabase(pacienteId),
-                listarNotasClinicasPacienteSupabase(pacienteId),
-                listarTratamientosPacienteSupabase(pacienteId),
-                listarRecetasPacienteSupabase(pacienteId),
-                listarVentasPacienteSupabase(pacienteId),
-                listarCuentasPacienteSupabase(pacienteId),
-                listarAbonosPacienteSupabase(pacienteId),
+                cargarListasOperativas(["citas","notas_clinicas","tratamientos","recetas","ventas","cuentas_cobrar","abonos_cuentas_cobrar"], { paciente_id: pacienteId }),
                 listarPresupuestosPacienteSupabase(pacienteId),
                 listarDocumentosPacienteSupabase(pacienteId),
                 listarOrdenesEstudioPacienteSupabase(pacienteId),
                 obtenerOdontogramaSupabase(pacienteId),
             ]);
+            const { citas: citasSupabase, notas_clinicas: notasSupabase, tratamientos: tratamientosSupabase, recetas: recetasSupabase, ventas: ventasSupabase, cuentas_cobrar: cuentasSupabase, abonos_cuentas_cobrar: abonosSupabase } = listas;
 
             setPaciente(pacienteSupabase ? convertirPaciente(pacienteSupabase) : null);
             setCitas(citasSupabase.map(convertirCita));

@@ -1,11 +1,12 @@
 "use client";
+import { cargarListasOperativas } from "@/lib/supabase/listasOperativas";
 
 import { usePerfilSistema } from "@/components/AccesoSistema";
 import { consultarSegunRol, puedeAccederRuta } from "@/lib/permisos";
 import { resumirVentas } from "@/lib/resumenFinanciero";
 
 import Link from "next/link";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
     Activity,
     AlertTriangle,
@@ -28,6 +29,7 @@ import {
     XCircle,
 } from "lucide-react";
 import AppShell from "@/components/AppShell";
+import EstadoCargaOperativa from "@/components/EstadoCargaOperativa";
 import {
     ConfiguracionClinica,
     CONFIGURACION_PREDETERMINADA,
@@ -35,25 +37,18 @@ import {
 } from "@/lib/configuracionClinica";
 import { obtenerConfiguracionClinicaSupabase } from "@/lib/supabase/configuracionClinica";
 import {
-    listarPacientesSupabase,
     type PacienteSupabase,
 } from "@/lib/supabase/pacientes";
 import {
-    listarCitasSupabase,
     type CitaSupabase,
     type EstadoCitaSupabase,
 } from "@/lib/supabase/citas";
 import {
-    listarNotasClinicasPacienteSupabase,
-    listarRecetasPacienteSupabase,
-    listarTratamientosPacienteSupabase,
     type NotaClinicaSupabase,
     type RecetaSupabase,
     type TratamientoSupabase,
 } from "@/lib/supabase/perfilPaciente";
 import {
-    listarCuentasCobrarSupabase,
-    listarVentasSupabase,
     type CuentaCobrarSupabase,
     type EstadoCuentaCobrarSupabase,
     type EstadoVentaSupabase,
@@ -594,7 +589,10 @@ export default function BusquedaGlobalPage() {
     const [cargando, setCargando] = useState(true);
     const [error, setError] = useState("");
 
+    const cargaActual = useRef(0);
+
     const cargarDatos = useCallback(async () => {
+        const carga = ++cargaActual.current;
         setCargando(true);
         setError("");
 
@@ -614,29 +612,15 @@ export default function BusquedaGlobalPage() {
                 setConfiguracion(obtenerConfiguracionClinica());
             }
 
-            const [
-                pacientesSupabase,
-                citasSupabase,
-                ventasSupabase,
-                cuentasSupabase,
-                doctoresSupabase,
-                serviciosSupabase,
-                productosSupabase,
-                proveedoresSupabase,
-                presupuestosSupabase,
-                documentosSupabase,
-            ] = await Promise.all([
-                consultarSegunRol(perfil.rol, "pacientes", () => listarPacientesSupabase()),
-                consultarSegunRol(perfil.rol, "citas", () => listarCitasSupabase()),
-                listarVentasSupabase(),
-                listarCuentasCobrarSupabase(),
+            const [listas, doctoresSupabase, serviciosSupabase, productosSupabase, proveedoresSupabase, presupuestosSupabase, documentosSupabase] = await Promise.all([
+                cargarListasOperativas(perfil.rol === "CAJA" ? ["ventas", "cuentas_cobrar"] : ["pacientes", "citas", "ventas", "cuentas_cobrar", "notas_clinicas", "tratamientos", "recetas"]),
                 consultarSegunRol(perfil.rol, "doctores", () => listarDoctoresSupabase()),
                 consultarSegunRol(perfil.rol, "servicios", () => listarServiciosSupabase()),
                 consultarSegunRol(perfil.rol, "productos", () => listarProductosInventarioSupabase()),
                 consultarSegunRol(perfil.rol, "proveedores", () => listarProveedoresSupabase()),
-                listarPresupuestosSupabase(),
-                listarDocumentosSupabase(),
+                listarPresupuestosSupabase(), listarDocumentosSupabase(),
             ]);
+            const { pacientes: pacientesSupabase, citas: citasSupabase, ventas: ventasSupabase, cuentas_cobrar: cuentasSupabase } = listas;
 
             const cuentasConvertidas = cuentasSupabase.map(convertirCuenta);
 
@@ -667,37 +651,7 @@ export default function BusquedaGlobalPage() {
                 return mapa;
             }, {});
 
-            const datosClinicos = await Promise.all(
-                pacientesConvertidos.map(async (paciente) => {
-                    try {
-                        const [notasPaciente, tratamientosPaciente, recetasPaciente] =
-                            await Promise.all([
-                                listarNotasClinicasPacienteSupabase(paciente.id),
-                                listarTratamientosPacienteSupabase(paciente.id),
-                                listarRecetasPacienteSupabase(paciente.id),
-                            ]);
-
-                        return {
-                            notas: notasPaciente.map((nota) =>
-                                convertirNota(nota, paciente.nombre)
-                            ),
-                            tratamientos: tratamientosPaciente.map((tratamiento) =>
-                                convertirTratamiento(tratamiento, paciente.nombre)
-                            ),
-                            recetas: recetasPaciente.map((receta) =>
-                                convertirReceta(receta, paciente.nombre)
-                            ),
-                        };
-                    } catch {
-                        return {
-                            notas: [] as NotaClinica[],
-                            tratamientos: [] as Tratamiento[],
-                            recetas: [] as Receta[],
-                        };
-                    }
-                })
-            );
-
+            if (carga !== cargaActual.current) return;
             setPacientes(pacientesConvertidos);
             setCitas(citasSupabase.map(convertirCita));
             setVentas(ventasSupabase.map(convertirVenta));
@@ -706,9 +660,9 @@ export default function BusquedaGlobalPage() {
             setServicios(serviciosSupabase.map(convertirServicio));
             setProductos(productosSupabase.map(convertirProducto));
             setProveedores(proveedoresSupabase.map(convertirProveedor));
-            setNotas(datosClinicos.flatMap((item) => item.notas));
-            setTratamientos(datosClinicos.flatMap((item) => item.tratamientos));
-            setRecetas(datosClinicos.flatMap((item) => item.recetas));
+            setNotas(listas.notas_clinicas.map(nota => convertirNota(nota, nombrePacientePorId[nota.paciente_id] || "Paciente no especificado")));
+            setTratamientos(listas.tratamientos.map(t => convertirTratamiento(t, nombrePacientePorId[t.paciente_id] || "Paciente no especificado")));
+            setRecetas(listas.recetas.map(r => convertirReceta(r, nombrePacientePorId[r.paciente_id] || "Paciente no especificado")));
 
             const presupuestosLocales = presupuestosSupabase.map(
                 (presupuesto: PresupuestoSupabase) => ({
@@ -750,6 +704,7 @@ export default function BusquedaGlobalPage() {
             setPresupuestos(presupuestosLocales);
             setDocumentos(documentosSupabaseConvertidos);
         } catch (errorActual) {
+            if (carga !== cargaActual.current) return;
             const mensaje =
                 errorActual instanceof Error
                     ? errorActual.message
@@ -757,7 +712,7 @@ export default function BusquedaGlobalPage() {
 
             setError(mensaje);
         } finally {
-            setCargando(false);
+            if (carga === cargaActual.current) setCargando(false);
         }
     }, [perfil.rol]);
 
@@ -1007,6 +962,8 @@ export default function BusquedaGlobalPage() {
                 cuenta.saldo > 0
         )
         .reduce((total, cuenta) => total + (cuenta.saldo || 0), 0);
+
+    if (cargando || error) return <AppShell titulo="Búsqueda global" descripcion="Consulta de registros" moduloActivo="Búsqueda global"><EstadoCargaOperativa cargando={cargando} error={error} recargar={() => void cargarDatos()} /></AppShell>;
 
     return (
         <AppShell

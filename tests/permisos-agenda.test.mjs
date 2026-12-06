@@ -54,6 +54,7 @@ test("Las lecturas compartidas conservan la matriz existente de RLS", () => {
 test("La serie y los cambios de cita se envían por una única operación idempotente", async () => {
     const recibidas = [];
     const citas = modulo("../src/lib/supabase/citas.ts", {
+        "./listasOperativas": { cargarListasOperativas: () => { throw Error("Una mutación no debe cargar listas"); } },
         "@/lib/supabase/client": {}, "@/lib/supabase/perfil": {},
         "@/lib/supabase/operaciones": { ejecutarOperacionClinica: async (op, datos) => { recibidas.push({ op, datos }); return []; } },
     });
@@ -66,6 +67,7 @@ test("Una anulación que modifica cero órdenes no informa éxito", async () => 
     const cadena = { from: () => cadena, update: () => cadena, eq: () => cadena, select: () => cadena,
         single: async () => ({ data: null, error: { message: "No rows" } }) };
     const ordenes = modulo("../src/lib/supabase/ordenesEstudio.ts", {
+        "./listasOperativas": { cargarListasOperativas: () => { throw Error("La anulación no debe cargar listas"); } },
         "@/lib/supabase/client": { crearClienteSupabase: () => cadena },
         "@/lib/supabase/perfil": { obtenerPerfilActual: async () => ({ perfil: { clinica_id: "clinica" } }) },
     });

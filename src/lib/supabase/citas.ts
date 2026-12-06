@@ -1,3 +1,4 @@
+import { cargarListasOperativas } from "./listasOperativas";
 import { crearClienteSupabase } from "@/lib/supabase/client";
 import { ejecutarOperacionClinica } from "@/lib/supabase/operaciones";
 import { obtenerPerfilActual } from "@/lib/supabase/perfil";
@@ -92,46 +93,11 @@ async function obtenerContextoClinica() {
 }
 
 export async function listarCitasSupabase(fechaInicio?: string, fechaFin?: string) {
-    const supabase = crearClienteSupabase();
-    const { clinicaId } = await obtenerContextoClinica();
-
-    let consulta = supabase
-        .from("citas")
-        .select("*")
-        .eq("clinica_id", clinicaId)
-        .order("fecha", { ascending: true })
-        .order("hora", { ascending: true });
-
-    if (fechaInicio) {
-        consulta = consulta.gte("fecha", fechaInicio);
-    }
-
-    if (fechaFin) {
-        consulta = consulta.lte("fecha", fechaFin);
-    }
-
-    const { data, error } = await consulta;
-
-    if (error) throw new Error(error.message);
-
-    return (data || []) as CitaSupabase[];
+    return (await cargarListasOperativas(["citas"], { desde: fechaInicio, hasta: fechaFin })).citas.reverse();
 }
 
 export async function listarCitasPacienteSupabase(pacienteId: string) {
-    const supabase = crearClienteSupabase();
-    const { clinicaId } = await obtenerContextoClinica();
-
-    const { data, error } = await supabase
-        .from("citas")
-        .select("*")
-        .eq("clinica_id", clinicaId)
-        .eq("paciente_id", pacienteId)
-        .order("fecha", { ascending: false })
-        .order("hora", { ascending: false });
-
-    if (error) throw new Error(error.message);
-
-    return (data || []) as CitaSupabase[];
+    return (await cargarListasOperativas(["citas"], { paciente_id: pacienteId })).citas;
 }
 
 export async function obtenerCitaSupabase(id: string) {

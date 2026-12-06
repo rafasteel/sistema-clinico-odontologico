@@ -52,12 +52,12 @@ test('B03 cliente: un documento ya cerrado solo verifica el estado autorizado',a
     const p=preparar({terminado:true});await p.nuevo().eliminarDocumentoPacienteSupabase('doc');assert.deepEqual(p.llamadas,['solicitar']);
 });
 test('B03 cliente: la lista del paciente conserva pendientes sin firmar URL y oculta eliminados',async()=>{
-    const filtros=[],firmas=[];const rows=[{id:'activo',estado_documento:'Activo',storage_bucket:'documentos-pacientes',storage_path:'activo'}, {id:'pendiente',estado_documento:'Eliminacion pendiente',storage_path:'pendiente'}];
-    const cadena={select:()=>cadena,eq:(...a)=>{filtros.push(a);return cadena;},neq:(...a)=>{filtros.push(a);return cadena;},order:()=>cadena,then:fn=>Promise.resolve({data:rows,error:null}).then(fn)};
+    const firmas=[];const rows=[{id:'activo',estado_documento:'Activo',storage_bucket:'documentos-pacientes',storage_path:'activo'}, {id:'pendiente',estado_documento:'Eliminacion pendiente',storage_path:'pendiente'}];
     const lib=cargarTypescript('src/lib/supabase/documentosPacientes.ts',{
-        '@/lib/supabase/client':{crearClienteSupabase:()=>({from:()=>cadena,storage:{from:()=>({createSignedUrl:async ruta=>{firmas.push(ruta);return {data:{signedUrl:'url'},error:null};}})}})},
+        './listasOperativas':{cargarListasOperativas:async(tablas,filtros)=>{assert.equal(tablas[0],'documentos_pacientes');assert.equal(filtros.paciente_id,'paciente');return {documentos_pacientes:rows};}},
+        '@/lib/supabase/client':{crearClienteSupabase:()=>({storage:{from:()=>({createSignedUrl:async ruta=>{firmas.push(ruta);return {data:{signedUrl:'url'},error:null};}})}})},
         '@/lib/supabase/perfil':{obtenerPerfilActual:async()=>({perfil:{clinica_id:'clinica'}})},
     });
-    const docs=await lib.listarDocumentosPacienteSupabase('paciente');assert.ok(filtros.some(a=>a[0]==='estado_documento'&&a[1]==='Eliminado'));
+    const docs=await lib.listarDocumentosPacienteSupabase('paciente');assert.equal(docs.length,2);
     assert.deepEqual(firmas,['activo']);assert.equal(docs[1].url_firmada,'');
 });

@@ -1,3 +1,4 @@
+import { cargarListasOperativas } from "./listasOperativas";
 import { crearClienteSupabase } from "@/lib/supabase/client";
 import { obtenerPerfilActual } from "@/lib/supabase/perfil";
 import { ejecutarOperacionClinica } from "@/lib/supabase/operaciones";
@@ -100,35 +101,11 @@ async function obtenerContextoClinica() {
 }
 
 export async function listarProductosInventarioSupabase() {
-    const supabase = crearClienteSupabase();
-    const { clinicaId } = await obtenerContextoClinica();
-
-    const { data, error } = await supabase
-        .from("productos_inventario")
-        .select("*")
-        .eq("clinica_id", clinicaId)
-        .order("nombre", { ascending: true });
-
-    if (error) throw new Error(error.message);
-
-    return (data || []) as ProductoInventarioSupabase[];
+    return (await cargarListasOperativas(["productos_inventario"])).productos_inventario;
 }
 
 export async function listarProductosActivosVentaSupabase() {
-    const supabase = crearClienteSupabase();
-    const { clinicaId } = await obtenerContextoClinica();
-
-    const { data, error } = await supabase
-        .from("productos_inventario")
-        .select("*")
-        .eq("clinica_id", clinicaId)
-        .eq("estado", "Activo")
-        .gt("precio_venta", 0)
-        .order("nombre", { ascending: true });
-
-    if (error) throw new Error(error.message);
-
-    return (data || []) as ProductoInventarioSupabase[];
+    return (await cargarListasOperativas(["productos_inventario"])).productos_inventario.filter(p => p.estado === "Activo" && Number(p.precio_venta) > 0);
 }
 
 export async function listarMovimientosInventarioSupabase(limite = 100) {

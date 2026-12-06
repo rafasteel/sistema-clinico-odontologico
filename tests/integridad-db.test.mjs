@@ -28,6 +28,8 @@ before(async () => {
     await db.exec(sql("../supabase/migrations/20261204045654_segunda_auditoria_fase_4_reportes.sql"));
     await db.exec(sql("../supabase/migrations/20261204054507_segunda_auditoria_fase_5_atencion_cobros.sql"));
     await db.exec(sql("../supabase/migrations/20261206005818_tercera_auditoria_fase_1_seguridad_permisos.sql"));
+    await db.exec(sql("../supabase/migrations/20261206012113_tercera_auditoria_fase_2_listas_completas.sql"));
+    await db.exec(sql("../supabase/migrations/20261206013416_tercera_auditoria_fase_2_busquedas_historial.sql"));
 });
 after(async () => { await db?.close(); });
 beforeEach(async () => {

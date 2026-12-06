@@ -1,3 +1,4 @@
+import { cargarListasOperativas } from "./listasOperativas";
 import { crearClienteSupabase } from "@/lib/supabase/client";
 import { obtenerPerfilActual } from "@/lib/supabase/perfil";
 
@@ -81,34 +82,11 @@ async function obtenerContextoClinica() {
 }
 
 export async function listarDoctoresSupabase() {
-    const supabase = crearClienteSupabase();
-    const { clinicaId } = await obtenerContextoClinica();
-
-    const { data, error } = await supabase
-        .from("doctores")
-        .select("*")
-        .eq("clinica_id", clinicaId)
-        .order("nombre", { ascending: true });
-
-    if (error) throw new Error(error.message);
-
-    return (data || []) as DoctorSupabase[];
+    return (await cargarListasOperativas(["doctores"])).doctores;
 }
 
 export async function listarServiciosSupabase() {
-    const supabase = crearClienteSupabase();
-    const { clinicaId } = await obtenerContextoClinica();
-
-    const { data, error } = await supabase
-        .from("servicios")
-        .select("*")
-        .eq("clinica_id", clinicaId)
-        .order("categoria", { ascending: true })
-        .order("nombre", { ascending: true });
-
-    if (error) throw new Error(error.message);
-
-    return (data || []) as ServicioSupabase[];
+    return (await cargarListasOperativas(["servicios"])).servicios;
 }
 
 export async function crearDoctorSupabase(formulario: FormularioDoctorSupabase) {
