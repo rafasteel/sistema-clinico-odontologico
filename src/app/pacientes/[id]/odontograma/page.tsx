@@ -2,27 +2,42 @@
 
 import { useCargaInicial } from "@/hooks/useCargaInicial";
 import Link from "next/link";
-import { FormEvent, useMemo, useRef, useState } from "react";
+import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import { useParams } from "next/navigation";
 import {
     AlertTriangle,
     ArrowLeft,
     CalendarPlus,
+    Check,
     CheckCircle2,
-    CircleDot,
+    ClipboardList,
+    Eraser,
     FileText,
     HeartPulse,
-    Info,
-    RefreshCcw,
+    History,
+    Loader2,
+    MousePointer2,
+    RotateCcw,
     Save,
     Sparkles,
-    Stethoscope,
-    BadgeDollarSign,
-    ClipboardList,
-    Plus,
+    Trash2,
+    Undo2,
     X,
 } from "lucide-react";
 import AppShell from "@/components/AppShell";
+import { usePerfilSistema } from "@/components/AccesoSistema";
+import {
+    DienteInspectorSVG,
+    DienteOdontograma,
+    ESTADOS_DENTALES,
+    ESTADOS_PIEZA_COMPLETA,
+    MAPA_ESTADOS,
+    nombreAnatomicoCara,
+    piezaTieneHallazgos,
+    type CaraDental,
+    type EstadoDental,
+    type PiezaDental,
+} from "@/components/odontograma/DienteSVG";
 import {
     ConfiguracionClinica,
     CONFIGURACION_PREDETERMINADA,
@@ -42,101 +57,14 @@ import { crearPresupuestoSupabase } from "@/lib/supabase/presupuestos";
 import {
     guardarOdontogramaSupabase,
     obtenerOdontogramaSupabase,
+    type HistorialOdontogramaSupabase,
+    type OdontogramaPacienteSupabase,
 } from "@/lib/supabase/odontograma";
 
-type Paciente = {
-    id: string;
-    nombre: string;
-    telefono: string;
-    cedula: string;
-    fechaNacimiento: string;
-    direccion: string;
-    alergias: string;
-    enfermedades: string;
-    medicamentos: string;
-    observaciones: string;
-    estado: "Activo" | "Inactivo";
-    saldoPendiente: number;
-    ultimaCita: string;
-};
-
-type UsuarioSistema = {
-    usuario: string;
-    nombre: string;
-    rol: string;
-};
-
-type CaraDental = "sup" | "der" | "inf" | "izq" | "centro";
-
-type EstadoDental =
-    | "Sano"
-    | "Caries"
-    | "Resina"
-    | "Corona"
-    | "Ausente"
-    | "Extracción"
-    | "Endodoncia"
-    | "Implante"
-    | "Fractura"
-    | "Sellante"
-    | "Observación";
-
-type CarasDentales = Record<CaraDental, EstadoDental>;
-
-type Denticion = "Permanente" | "Temporal";
-
-type PiezaDental = {
-    codigo: string;
-    numeroLegacy: number;
-    nombre: string;
-    tipo: "Incisivo" | "Canino" | "Premolar" | "Molar";
-    arcada: "Superior" | "Inferior";
-    cuadrante: string;
-    denticion: Denticion;
-    caras: CarasDentales;
-    nota: string;
-    actualizadoEn: string;
-};
-
-type HistorialOdontograma = {
-    id: string;
-    fecha: string;
-    hora: string;
-    piezaCodigo: string;
-    piezaNumeroLegacy?: number;
-    cara: CaraDental | "todas";
-    estado: EstadoDental;
-    nota: string;
-    usuarioNombre: string;
-};
-
-type OdontogramaPaciente = {
-    pacienteId: string;
-    version?: number;
-    actualizadoEn: string;
-    piezas: PiezaDental[];
-    historial: HistorialOdontograma[];
-};
-
-type DoctorAgenda = {
-    id: string;
-    nombre: string;
-    especialidad: string;
-    telefono: string;
-    correo: string;
-    horario: string;
-    estado: "Activo" | "Inactivo";
-};
-
-type ServicioAgenda = {
-    id: string;
-    nombre: string;
-    categoria: string;
-    duracionMinutos: number;
-    precio: number;
-    descripcion: string;
-    estado: "Activo" | "Inactivo";
-};
+type HerramientaActiva = EstadoDental | "Inspeccionar";
+type VistaDenticion = "Permanente" | "Temporal" | "Mixta";
+type CuadranteFiltro = "Todos" | "Q1" | "Q2" | "Q4" | "Q3";
+type TabPanel = "pieza" | "hallazgos" | "historial";
 
 type FormularioCitaTratamiento = {
     doctorId: string;
@@ -159,108 +87,21 @@ type TratamientoPendienteAgenda = {
     estadoDental: EstadoDental;
 };
 
-type OdontogramaLegacy = {
-    pacienteId?: string;
-    version?: number;
-    actualizadoEn?: string;
-    piezas?: {
-        numero?: number;
-        codigo?: string;
-        denticion?: Denticion;
-        caras?: Partial<Record<CaraDental, EstadoDental>>;
-        nota?: string;
-        actualizadoEn?: string;
-    }[];
-    historial?: {
-        id?: string;
-        fecha?: string;
-        hora?: string;
-        piezaNumero?: number;
-        piezaCodigo?: string;
-        cara?: CaraDental | "todas";
-        estado?: EstadoDental;
-        nota?: string;
-        usuarioNombre?: string;
-    }[];
-};
-
-const formularioCitaVacio: FormularioCitaTratamiento = {
-    doctorId: "",
-    servicioId: "",
-    servicioNombre: "",
-    fecha: "",
-    hora: "",
-    costo: "0",
-    observaciones: "",
-};
-
 const PROCEDIMIENTOS_SUGERIDOS: Record<
     EstadoDental,
     { nombre: string; descripcion: string; costo: number }
 > = {
-    Sano: {
-        nombre: "Evaluación odontológica",
-        descripcion: "Revisión clínica preventiva de pieza dental.",
-        costo: 0,
-    },
-    Caries: {
-        nombre: "Restauración por caries",
-        descripcion: "Restauración dental indicada por hallazgo de caries.",
-        costo: 1200,
-    },
-    Resina: {
-        nombre: "Control de resina",
-        descripcion: "Evaluación o reparación de restauración con resina.",
-        costo: 900,
-    },
-    Corona: {
-        nombre: "Corona dental",
-        descripcion: "Tratamiento protésico con corona dental.",
-        costo: 8500,
-    },
-    Ausente: {
-        nombre: "Reposición de pieza ausente",
-        descripcion: "Evaluación para prótesis, puente o implante.",
-        costo: 0,
-    },
-    Extracción: {
-        nombre: "Extracción dental",
-        descripcion: "Extracción indicada desde odontograma.",
-        costo: 1500,
-    },
-    Endodoncia: {
-        nombre: "Endodoncia",
-        descripcion: "Tratamiento de conducto indicado para la pieza.",
-        costo: 5500,
-    },
-    Implante: {
-        nombre: "Implante dental",
-        descripcion: "Planificación de implante dental.",
-        costo: 18000,
-    },
-    Fractura: {
-        nombre: "Reconstrucción dental",
-        descripcion: "Tratamiento por fractura dental.",
-        costo: 2500,
-    },
-    Sellante: {
-        nombre: "Sellante dental",
-        descripcion: "Aplicación de sellante preventivo.",
-        costo: 700,
-    },
-    Observación: {
-        nombre: "Seguimiento clínico",
-        descripcion: "Control o seguimiento de pieza en observación.",
-        costo: 0,
-    },
-};
-
-const CARAS_LABELS: Record<CaraDental, string> = {
-    sup: "Superior",
-    der: "Derecha",
-    inf: "Inferior",
-    izq: "Izquierda",
-    centro: "Oclusal / Centro",
+    Sano: { nombre: "Evaluación odontológica", descripcion: "Revisión clínica preventiva.", costo: 500 },
+    Caries: { nombre: "Restauración con resina", descripcion: "Eliminación de caries y obturación estética.", costo: 1200 },
+    Resina: { nombre: "Control / recambio de resina", descripcion: "Pulido o reparación de restauración.", costo: 900 },
+    Corona: { nombre: "Corona dental", descripcion: "Rehabilitación protésica con corona.", costo: 8500 },
+    Ausente: { nombre: "Reemplazo de pieza ausente", descripcion: "Valoración de prótesis, puente o implante.", costo: 0 },
+    Extracción: { nombre: "Extracción dental", descripcion: "Exodoncia indicada en odontograma.", costo: 1500 },
+    Endodoncia: { nombre: "Endodoncia", descripcion: "Tratamiento de conducto radicular.", costo: 5500 },
+    Implante: { nombre: "Implante dental", descripcion: "Colocación de implante osteointegrado.", costo: 18000 },
+    Fractura: { nombre: "Reconstrucción dental", descripcion: "Restauración coronaria por fractura.", costo: 2500 },
+    Sellante: { nombre: "Sellante dental", descripcion: "Sellante preventivo de fosas y fisuras.", costo: 700 },
+    Observación: { nombre: "Seguimiento clínico", descripcion: "Control evolutivo de la pieza.", costo: 500 },
 };
 
 const FDI_PIEZAS: Omit<PiezaDental, "caras" | "nota" | "actualizadoEn">[] = [
@@ -321,857 +162,470 @@ const FDI_PIEZAS: Omit<PiezaDental, "caras" | "nota" | "actualizadoEn">[] = [
     { codigo: "75", numeroLegacy: 52, nombre: "Segundo molar temporal inferior izquierdo", tipo: "Molar", arcada: "Inferior", cuadrante: "Inferior izquierdo", denticion: "Temporal" },
 ];
 
-const ESTADOS_DENTALES: {
-    valor: EstadoDental;
-    etiqueta: string;
-    fill: string;
-    stroke: string;
-    boton: string;
-    descripcion: string;
-}[] = [
-        {
-            valor: "Sano",
-            etiqueta: "Sano",
-            fill: "#dcfce7",
-            stroke: "#86efac",
-            boton: "bg-emerald-50 text-emerald-700 border-emerald-200",
-            descripcion: "Pieza o cara sin hallazgos clínicos.",
-        },
-        {
-            valor: "Caries",
-            etiqueta: "Caries",
-            fill: "#fee2e2",
-            stroke: "#fca5a5",
-            boton: "bg-red-50 text-red-700 border-red-200",
-            descripcion: "Lesión cariosa visible.",
-        },
-        {
-            valor: "Resina",
-            etiqueta: "Resina",
-            fill: "#dbeafe",
-            stroke: "#93c5fd",
-            boton: "bg-blue-50 text-blue-700 border-blue-200",
-            descripcion: "Restauración con resina.",
-        },
-        {
-            valor: "Corona",
-            etiqueta: "Corona",
-            fill: "#ede9fe",
-            stroke: "#c4b5fd",
-            boton: "bg-purple-50 text-purple-700 border-purple-200",
-            descripcion: "Pieza con corona.",
-        },
-        {
-            valor: "Ausente",
-            etiqueta: "Ausente",
-            fill: "#e2e8f0",
-            stroke: "#94a3b8",
-            boton: "bg-slate-100 text-slate-700 border-slate-200",
-            descripcion: "Pieza ausente.",
-        },
-        {
-            valor: "Extracción",
-            etiqueta: "Extracción",
-            fill: "#ffe4e6",
-            stroke: "#fda4af",
-            boton: "bg-rose-50 text-rose-700 border-rose-200",
-            descripcion: "Extracción indicada o realizada.",
-        },
-        {
-            valor: "Endodoncia",
-            etiqueta: "Endodoncia",
-            fill: "#fef3c7",
-            stroke: "#fcd34d",
-            boton: "bg-amber-50 text-amber-700 border-amber-200",
-            descripcion: "Tratamiento endodóntico.",
-        },
-        {
-            valor: "Implante",
-            etiqueta: "Implante",
-            fill: "#cffafe",
-            stroke: "#67e8f9",
-            boton: "bg-cyan-50 text-cyan-700 border-cyan-200",
-            descripcion: "Pieza con implante.",
-        },
-        {
-            valor: "Fractura",
-            etiqueta: "Fractura",
-            fill: "#ffedd5",
-            stroke: "#fdba74",
-            boton: "bg-orange-50 text-orange-700 border-orange-200",
-            descripcion: "Fractura dental.",
-        },
-        {
-            valor: "Sellante",
-            etiqueta: "Sellante",
-            fill: "#ecfccb",
-            stroke: "#bef264",
-            boton: "bg-lime-50 text-lime-700 border-lime-200",
-            descripcion: "Sellante aplicado.",
-        },
-        {
-            valor: "Observación",
-            etiqueta: "Observación",
-            fill: "#fef9c3",
-            stroke: "#fde047",
-            boton: "bg-yellow-50 text-yellow-700 border-yellow-200",
-            descripcion: "Requiere seguimiento clínico.",
-        },
-    ];
+const crearCarasSanas = () => ({
+    sup: "Sano" as EstadoDental,
+    der: "Sano" as EstadoDental,
+    inf: "Sano" as EstadoDental,
+    izq: "Sano" as EstadoDental,
+    centro: "Sano" as EstadoDental,
+});
 
 function fechaHoyLocal() {
-    const fecha = new Date();
-    const year = fecha.getFullYear();
-    const month = String(fecha.getMonth() + 1).padStart(2, "0");
-    const day = String(fecha.getDate()).padStart(2, "0");
-
-    return `${year}-${month}-${day}`;
+    const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 }
 
 function horaActualLocal() {
-    const fecha = new Date();
-    const hours = String(fecha.getHours()).padStart(2, "0");
-    const minutes = String(fecha.getMinutes()).padStart(2, "0");
-
-    return `${hours}:${minutes}`;
+    const d = new Date();
+    return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
 }
 
-function fechaHoraCompleta() {
+function fechaHoraTexto() {
     return `${fechaHoyLocal()} ${horaActualLocal()}`;
 }
 
-function numeroSeguro(valor: string) {
-    const convertido = Number(valor || 0);
-
-    if (Number.isNaN(convertido)) return 0;
-
-    return convertido;
-}
-function fechaLegible(fecha: string) {
-    if (!fecha) return "No registrada";
-
-    const partes = fecha.split("-");
-    if (partes.length !== 3) return fecha;
-
-    return `${partes[2]}/${partes[1]}/${partes[0]}`;
-}
-
-function normalizarTexto(texto: string) {
-    return texto
-        .toLowerCase()
-        .normalize("NFD")
-        .replace(/[\u0300-\u036f]/g, "");
-}
-
-function colorEstado(estado: EstadoDental) {
-    return (
-        ESTADOS_DENTALES.find((item) => item.valor === estado) ||
-        ESTADOS_DENTALES[0]
-    );
-}
-
-function crearCarasVacias(): CarasDentales {
-    return {
-        sup: "Sano",
-        der: "Sano",
-        inf: "Sano",
-        izq: "Sano",
-        centro: "Sano",
-    };
-}
-
-function estadoSeguro(valor: unknown): EstadoDental {
-    const existe = ESTADOS_DENTALES.some((item) => item.valor === valor);
-
-    return existe ? (valor as EstadoDental) : "Sano";
-}
-
-function inferirDenticionPorCodigo(codigo: string): Denticion {
-    return ["5", "6", "7", "8"].includes(codigo.charAt(0))
-        ? "Temporal"
-        : "Permanente";
-}
-
-function crearPiezaBase(
-    definicion: Omit<PiezaDental, "caras" | "nota" | "actualizadoEn">
-): PiezaDental {
-    return {
-        ...definicion,
-        denticion: definicion.denticion || inferirDenticionPorCodigo(definicion.codigo),
-        caras: crearCarasVacias(),
-        nota: "",
-        actualizadoEn: "",
-    };
-}
-
-function crearOdontogramaBase(pacienteId: string): OdontogramaPaciente {
+function crearOdontogramaBase(pacienteId: string): OdontogramaPacienteSupabase {
     return {
         pacienteId,
-        actualizadoEn: "",
-        piezas: FDI_PIEZAS.map(crearPiezaBase),
+        version: 0,
+        actualizadoEn: fechaHoraTexto(),
+        piezas: FDI_PIEZAS.map((base) => ({
+            ...base,
+            caras: crearCarasSanas(),
+            nota: "",
+            actualizadoEn: "",
+        })),
         historial: [],
     };
 }
 
 function normalizarOdontograma(
     pacienteId: string,
-    odontograma?: OdontogramaLegacy | null
-): OdontogramaPaciente {
-    const base = crearOdontogramaBase(pacienteId);
-
-    if (!odontograma) return base;
-
-    const piezasLegacy = odontograma.piezas || [];
-
-    const piezasNormalizadas = base.piezas.map((piezaBase) => {
-        const legacy = piezasLegacy.find(
-            (pieza) =>
-                pieza.codigo === piezaBase.codigo ||
-                pieza.numero === piezaBase.numeroLegacy
-        );
-
-        if (!legacy) return piezaBase;
-
-        return {
-            ...piezaBase,
-            denticion:
-                legacy.denticion ||
-                (legacy.codigo
-                    ? inferirDenticionPorCodigo(legacy.codigo)
-                    : piezaBase.denticion),
-            caras: {
-                sup: estadoSeguro(legacy.caras?.sup),
-                der: estadoSeguro(legacy.caras?.der),
-                inf: estadoSeguro(legacy.caras?.inf),
-                izq: estadoSeguro(legacy.caras?.izq),
-                centro: estadoSeguro(legacy.caras?.centro),
-            },
-            nota: legacy.nota || "",
-            actualizadoEn: legacy.actualizadoEn || "",
-        };
-    });
-
-    const historialNormalizado: HistorialOdontograma[] = (
-        odontograma.historial || []
-    ).map((item) => {
-        const piezaCodigo =
-            item.piezaCodigo ||
-            FDI_PIEZAS.find((pieza) => pieza.numeroLegacy === item.piezaNumero)
-                ?.codigo ||
-            "11";
-
-        return {
-            id: item.id || `HIST-${Date.now()}-${Math.random()}`,
-            fecha: item.fecha || fechaHoyLocal(),
-            hora: item.hora || "00:00",
-            piezaCodigo,
-            piezaNumeroLegacy: item.piezaNumero,
-            cara: item.cara || "todas",
-            estado: estadoSeguro(item.estado),
-            nota: item.nota || "",
-            usuarioNombre: item.usuarioNombre || "Usuario no identificado",
-        };
-    });
-
+    remoto: OdontogramaPacienteSupabase | null
+): OdontogramaPacienteSupabase {
+    if (!remoto) return crearOdontogramaBase(pacienteId);
+    const mapa = new Map(remoto.piezas.map((p) => [p.codigo, p]));
     return {
         pacienteId,
-        version: odontograma.version ?? 0,
-        actualizadoEn: odontograma.actualizadoEn || "",
-        piezas: piezasNormalizadas,
-        historial: historialNormalizado,
+        version: remoto.version ?? 0,
+        actualizadoEn: remoto.actualizadoEn || fechaHoraTexto(),
+        piezas: FDI_PIEZAS.map((base) => {
+            const existente = mapa.get(base.codigo);
+            return {
+                ...base,
+                caras: {
+                    ...crearCarasSanas(),
+                    ...(existente?.caras || {}),
+                },
+                nota: existente?.nota || "",
+                actualizadoEn: existente?.actualizadoEn || "",
+            };
+        }),
+        historial: Array.isArray(remoto.historial) ? remoto.historial : [],
     };
 }
 
-function convertirPacienteSupabase(paciente: PacienteSupabase): Paciente {
-    return {
-        id: paciente.id,
-        nombre: paciente.nombre || "",
-        telefono: paciente.telefono || paciente.whatsapp || "",
-        cedula: paciente.cedula || "",
-        fechaNacimiento: paciente.fecha_nacimiento || "",
-        direccion: paciente.direccion || "",
-        alergias: paciente.alergias || "",
-        enfermedades:
-            paciente.enfermedades_sistemicas || paciente.antecedentes || "",
-        medicamentos: paciente.medicamentos_actuales || "",
-        observaciones: paciente.observaciones || "",
-        estado: paciente.estado || "Activo",
-        saldoPendiente: 0,
-        ultimaCita: "",
-    };
+function formatoMoneda(valor: number, simbolo = "C$") {
+    return `${simbolo} ${(Number(valor) || 0).toLocaleString("es-NI", {
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 2,
+    })}`;
 }
 
-function convertirDoctorSupabase(doctor: DoctorSupabase): DoctorAgenda {
-    return {
-        id: doctor.id,
-        nombre: doctor.nombre || "",
-        especialidad: doctor.especialidad || "",
-        telefono: doctor.telefono || "",
-        correo: doctor.correo || "",
-        horario: doctor.observaciones || "",
-        estado: doctor.estado || "Activo",
-    };
+function primerEstadoHallazgo(pieza: PiezaDental): { cara: CaraDental; estado: EstadoDental } {
+    for (const cara of ["centro", "sup", "der", "inf", "izq"] as CaraDental[]) {
+        if (pieza.caras[cara] !== "Sano") {
+            return { cara, estado: pieza.caras[cara] };
+        }
+    }
+    return { cara: "centro", estado: "Sano" };
 }
 
-function convertirServicioSupabase(servicio: ServicioSupabase): ServicioAgenda {
-    return {
-        id: servicio.id,
-        nombre: servicio.nombre || "",
-        categoria: servicio.categoria || "",
-        duracionMinutos: Number(servicio.duracion_minutos || 30),
-        precio: Number(servicio.precio || 0),
-        descripcion: servicio.descripcion || "",
-        estado: servicio.estado || "Activo",
-    };
-}
-
-export default function OdontogramaPage() {
+export default function OdontogramaPacientePage() {
     const params = useParams();
-    const pacienteId = String(params.id || "");
+    const pacienteId = String(params?.id || "");
+    const perfil = usePerfilSistema();
 
-    const [configuracion, setConfiguracion] = useState<ConfiguracionClinica>(
-        CONFIGURACION_PREDETERMINADA
-    );
-    const [usuario, setUsuario] = useState<UsuarioSistema | null>(null);
+    const [configuracion, setConfiguracion] = useState<ConfiguracionClinica>(CONFIGURACION_PREDETERMINADA);
+    const [paciente, setPaciente] = useState<PacienteSupabase | null>(null);
+    const [doctores, setDoctores] = useState<DoctorSupabase[]>([]);
+    const [servicios, setServicios] = useState<ServicioSupabase[]>([]);
+    const [odontograma, setOdontograma] = useState<OdontogramaPacienteSupabase | null>(null);
+    const [pilaDeshacer, setPilaDeshacer] = useState<OdontogramaPacienteSupabase[]>([]);
+
+    // Controles interactivos
+    const [vistaDenticion, setVistaDenticion] = useState<VistaDenticion>("Permanente");
+    const [cuadranteFiltro, setCuadranteFiltro] = useState<CuadranteFiltro>("Todos");
+    const [herramienta, setHerramienta] = useState<HerramientaActiva>("Caries");
+    const [piezaSeleccionada, setPiezaSeleccionada] = useState<string>("16");
+    const [caraSeleccionada, setCaraSeleccionada] = useState<CaraDental>("centro");
+    const [tabPanel, setTabPanel] = useState<TabPanel>("pieza");
+
+    // Estado de guardado optimista + auto-guardado
+    const [cargando, setCargando] = useState(true);
+    const [hayCambiosPendientes, setHayCambiosPendientes] = useState(false);
     const [guardandoOdontograma, setGuardandoOdontograma] = useState(false);
-    const guardadoEnCursoRef = useRef(false);
-    const [paciente, setPaciente] = useState<Paciente | null>(null);
-    const [odontograma, setOdontograma] = useState<OdontogramaPaciente | null>(
-        null
-    );
+    const [ultimoGuardado, setUltimoGuardado] = useState("");
+    const [error, setError] = useState("");
+    const [aviso, setAviso] = useState("");
 
-    const [denticionActiva, setDenticionActiva] =
-        useState<Denticion>("Permanente");
-    const [piezaSeleccionada, setPiezaSeleccionada] = useState("11");
-    const [caraSeleccionada, setCaraSeleccionada] =
-        useState<CaraDental>("centro");
-    const [estadoSeleccionado, setEstadoSeleccionado] =
-        useState<EstadoDental>("Caries");
+    // Nota y plan de la pieza activa
     const [notaEdicion, setNotaEdicion] = useState("");
-    const [procedimientoNombre, setProcedimientoNombre] = useState(PROCEDIMIENTOS_SUGERIDOS.Caries.nombre);
-    const [procedimientoDescripcion, setProcedimientoDescripcion] = useState(PROCEDIMIENTOS_SUGERIDOS.Caries.descripcion);
-    const [procedimientoCosto, setProcedimientoCosto] = useState(String(PROCEDIMIENTOS_SUGERIDOS.Caries.costo));
-    const [doctores, setDoctores] = useState<DoctorAgenda[]>([]);
-    const [servicios, setServicios] = useState<ServicioAgenda[]>([]);
+    const [procedimientoNombre, setProcedimientoNombre] = useState("Restauración con resina");
+    const [procedimientoCosto, setProcedimientoCosto] = useState("1200");
+    const [procedimientoDescripcion, setProcedimientoDescripcion] = useState("");
+    const [procesandoAccion, setProcesandoAccion] = useState(false);
+
+    // Modal cita vinculada al tratamiento
     const [modalCitaAbierto, setModalCitaAbierto] = useState(false);
     const [tratamientoPendienteAgenda, setTratamientoPendienteAgenda] =
         useState<TratamientoPendienteAgenda | null>(null);
-    const [formularioCita, setFormularioCita] =
-        useState<FormularioCitaTratamiento>(formularioCitaVacio);
-    const [cargando, setCargando] = useState(true);
-    const [guardando, setGuardando] = useState(false);
-    const [error, setError] = useState("");
+    const [formularioCita, setFormularioCita] = useState<FormularioCitaTratamiento>({
+        doctorId: "",
+        servicioId: "",
+        servicioNombre: "",
+        fecha: fechaHoyLocal(),
+        hora: "09:00",
+        costo: "0",
+        observaciones: "",
+    });
+
+    const odontogramaRef = useRef<OdontogramaPacienteSupabase | null>(null);
+    const cambiosPendientesRef = useRef(false);
+    const guardandoRef = useRef(false);
+    const timerGuardadoRef = useRef<number | null>(null);
+
+    const sincronizarFormularioProcedimiento = (estado: EstadoDental, listaServicios = servicios) => {
+        const sugerido = PROCEDIMIENTOS_SUGERIDOS[estado] || PROCEDIMIENTOS_SUGERIDOS.Observación;
+        const coincidencia = listaServicios.find(
+            (s) =>
+                s.estado === "Activo" &&
+                s.nombre.toLowerCase().includes(estado.toLowerCase().slice(0, 5))
+        );
+        setProcedimientoNombre(coincidencia?.nombre || sugerido.nombre);
+        setProcedimientoCosto(String(coincidencia?.precio ?? sugerido.costo));
+        setProcedimientoDescripcion(coincidencia?.descripcion || sugerido.descripcion);
+    };
 
     async function cargarDatos() {
+        if (!pacienteId) return;
         setCargando(true);
         setError("");
-
         try {
-            try {
-                setConfiguracion(await obtenerConfiguracionClinicaSupabase());
-            } catch {
-                setConfiguracion(obtenerConfiguracionClinica());
+            const [configRes, pacRes, odoRes, docsRes, servsRes] = await Promise.all([
+                obtenerConfiguracionClinicaSupabase().catch(() => obtenerConfiguracionClinica()),
+                obtenerPacienteSupabase(pacienteId),
+                obtenerOdontogramaSupabase(pacienteId),
+                listarDoctoresSupabase().catch(() => [] as DoctorSupabase[]),
+                listarServiciosSupabase().catch(() => [] as ServicioSupabase[]),
+            ]);
+            setConfiguracion(configRes);
+            setPaciente(pacRes);
+            setDoctores(docsRes.filter((d) => d.estado === "Activo"));
+            setServicios(servsRes.filter((s) => s.estado === "Activo"));
+
+            const normalizado = normalizarOdontograma(pacienteId, odoRes);
+            setOdontograma(normalizado);
+            odontogramaRef.current = normalizado;
+            setHayCambiosPendientes(false);
+            cambiosPendientesRef.current = false;
+            setPilaDeshacer([]);
+
+            const primeraConHallazgo = normalizado.piezas.find(piezaTieneHallazgos);
+            const inicial = primeraConHallazgo || normalizado.piezas.find((p) => p.codigo === "16") || normalizado.piezas[0];
+            if (inicial) {
+                setPiezaSeleccionada(inicial.codigo);
+                const hall = primerEstadoHallazgo(inicial);
+                setCaraSeleccionada(hall.cara);
+                setNotaEdicion(inicial.nota || "");
+                sincronizarFormularioProcedimiento(hall.estado, servsRes);
             }
-
-            const usuarioGuardado = localStorage.getItem("usuario_sistema_clinico");
-            if (usuarioGuardado) {
-                setUsuario(JSON.parse(usuarioGuardado) as UsuarioSistema);
-            }
-
-            const [pacienteSupabase, doctoresSupabase, serviciosSupabase] =
-                await Promise.all([
-                    obtenerPacienteSupabase(pacienteId),
-                    listarDoctoresSupabase(),
-                    listarServiciosSupabase(),
-                ]);
-
-            setPaciente(
-                pacienteSupabase ? convertirPacienteSupabase(pacienteSupabase) : null
-            );
-            setDoctores(doctoresSupabase.map(convertirDoctorSupabase));
-            setServicios(serviciosSupabase.map(convertirServicioSupabase));
-
-            const odontogramaSupabase = await obtenerOdontogramaSupabase(pacienteId);
-            const odontogramaBase =
-                odontogramaSupabase && odontogramaSupabase.piezas.length > 0
-                    ? normalizarOdontograma(pacienteId, odontogramaSupabase as OdontogramaLegacy)
-                    : crearOdontogramaBase(pacienteId);
-
-            setOdontograma(odontogramaBase);
-            setDenticionActiva("Permanente");
-            setPiezaSeleccionada(
-                odontogramaBase.piezas.find((pieza) => pieza.codigo === "11")?.codigo ||
-                "11"
-            );
-        } catch (errorActual) {
-            const mensaje =
-                errorActual instanceof Error
-                    ? errorActual.message
-                    : "No se pudo cargar el odontograma .";
-
-            setError(mensaje);
+        } catch (err) {
+            setError(err instanceof Error ? err.message : "No se pudo cargar el odontograma.");
         } finally {
             setCargando(false);
         }
     }
 
-    useCargaInicial(cargarDatos, pacienteId);
+    useCargaInicial(cargarDatos);
 
-    function seleccionarEstado(estado: EstadoDental) {
-        setEstadoSeleccionado(estado);
-        const sugerido = PROCEDIMIENTOS_SUGERIDOS[estado];
-        setProcedimientoNombre(sugerido.nombre);
-        setProcedimientoDescripcion(sugerido.descripcion);
-        setProcedimientoCosto(String(sugerido.costo));
-    }
+    async function persistirEnServidor() {
+        const actual = odontogramaRef.current;
+        if (!actual || guardandoRef.current || !cambiosPendientesRef.current) return;
 
-    const piezaActiva = useMemo(() => {
-        return (
-            odontograma?.piezas.find((pieza) => pieza.codigo === piezaSeleccionada) ||
-            null
-        );
-    }, [odontograma, piezaSeleccionada]);
-
-    const piezasDenticionActual = useMemo(() => {
-        return (
-            odontograma?.piezas.filter(
-                (pieza) => pieza.denticion === denticionActiva
-            ) || []
-        );
-    }, [odontograma, denticionActiva]);
-
-    const piezasSuperiores = useMemo(() => {
-        return piezasDenticionActual.filter((pieza) => pieza.arcada === "Superior");
-    }, [piezasDenticionActual]);
-
-    const piezasInferiores = useMemo(() => {
-        return piezasDenticionActual.filter((pieza) => pieza.arcada === "Inferior");
-    }, [piezasDenticionActual]);
-
-    const piezasConHallazgos = useMemo(() => {
-        return piezasDenticionActual.filter((pieza) =>
-            Object.values(pieza.caras).some((cara) => cara !== "Sano")
-        ).length;
-    }, [piezasDenticionActual]);
-
-    const carasAlteradas = useMemo(() => {
-        return piezasDenticionActual.reduce((total, pieza) => {
-            return (
-                total +
-                Object.values(pieza.caras).filter((cara) => cara !== "Sano").length
-            );
-        }, 0);
-    }, [piezasDenticionActual]);
-
-    const observacionesActivas = useMemo(() => {
-        return piezasDenticionActual.reduce((total, pieza) => {
-            return (
-                total +
-                Object.values(pieza.caras).filter((cara) => cara === "Observación")
-                    .length
-            );
-        }, 0);
-    }, [piezasDenticionActual]);
-
-    const cantidadPiezasDenticion = denticionActiva === "Permanente" ? 32 : 20;
-    const columnasOdontograma = denticionActiva === "Permanente" ? 8 : 5;
-
-    const doctoresActivos = useMemo(() => {
-        return doctores.filter((doctor) => doctor.estado === "Activo");
-    }, [doctores]);
-
-    const serviciosActivos = useMemo(() => {
-        return servicios.filter((servicio) => servicio.estado === "Activo");
-    }, [servicios]);
-
-    function actualizarFormularioCita<K extends keyof FormularioCitaTratamiento>(
-        campo: K,
-        valor: FormularioCitaTratamiento[K]
-    ) {
-        setFormularioCita((datosActuales) => ({
-            ...datosActuales,
-            [campo]: valor,
-        }));
-    }
-
-    function cerrarModalCita() {
-        setModalCitaAbierto(false);
-        setTratamientoPendienteAgenda(null);
-        setFormularioCita(formularioCitaVacio);
-    }
-
-    function cambiarServicioCita(servicioId: string) {
-        const servicio = serviciosActivos.find((item) => item.id === servicioId);
-
-        if (!servicio) {
-            setFormularioCita((datosActuales) => ({
-                ...datosActuales,
-                servicioId: "",
-            }));
-            return;
-        }
-
-        setFormularioCita((datosActuales) => ({
-            ...datosActuales,
-            servicioId: servicio.id,
-            servicioNombre: servicio.nombre,
-            costo: String(servicio.precio || datosActuales.costo || 0),
-        }));
-    }
-
-    function abrirModalCitaDesdeTratamiento(
-        datos: TratamientoPendienteAgenda
-    ) {
-        const doctorInicial = doctoresActivos[0] || null;
-        const textoProcedimiento = normalizarTexto(datos.nombreTratamiento);
-
-        const servicioSugerido =
-            serviciosActivos.find((servicio) => {
-                const nombreServicio = normalizarTexto(servicio.nombre);
-                return (
-                    nombreServicio.includes(textoProcedimiento) ||
-                    textoProcedimiento.includes(nombreServicio)
-                );
-            }) || null;
-
-        setTratamientoPendienteAgenda(datos);
-        setFormularioCita({
-            doctorId: doctorInicial?.id || "",
-            servicioId: servicioSugerido?.id || "",
-            servicioNombre: servicioSugerido?.nombre || datos.nombreTratamiento,
-            fecha: fechaHoyLocal(),
-            hora: "",
-            costo: String(servicioSugerido?.precio || datos.total || 0),
-            observaciones: `Cita generada desde odontograma. Tratamiento ${datos.tratamientoId}. Presupuesto ${datos.presupuestoId}. Pieza ${datos.piezaCodigo}, cara ${CARAS_LABELS[datos.cara]}, estado ${datos.estadoDental}. ${datos.descripcion}`,
-        });
-        setModalCitaAbierto(true);
-    }
-
-    async function guardarCitaDesdeTratamiento(event: FormEvent<HTMLFormElement>) {
-        event.preventDefault();
-
-        if (!paciente || !tratamientoPendienteAgenda) return;
-
-        if (!formularioCita.fecha) {
-            alert("Seleccioná la fecha de la cita.");
-            return;
-        }
-
-        if (!formularioCita.hora) {
-            alert("Seleccioná la hora de la cita.");
-            return;
-        }
-
-        if (!formularioCita.servicioNombre.trim()) {
-            alert("Indicá el servicio o tratamiento de la cita.");
-            return;
-        }
-
-        const costo = numeroSeguro(formularioCita.costo);
-
-        if (costo < 0) {
-            alert("El costo no puede ser negativo.");
-            return;
-        }
-
-        const doctorSeleccionado = doctoresActivos.find(
-            (doctor) => doctor.id === formularioCita.doctorId
-        );
-        const servicioSeleccionado = serviciosActivos.find(
-            (servicio) => servicio.id === formularioCita.servicioId
-        );
-
-        setGuardando(true);
-        setError("");
-
-        try {
-            await crearCitasSupabase({
-                paciente_id: paciente.id,
-                doctor_id: doctorSeleccionado?.id || null,
-                servicio_id: servicioSeleccionado?.id || null,
-                paciente_nombre: paciente.nombre,
-                doctor_nombre: doctorSeleccionado?.nombre || "Doctor por asignar",
-                servicio_nombre: formularioCita.servicioNombre.trim(),
-                fecha: formularioCita.fecha,
-                hora: formularioCita.hora,
-                duracion_minutos: servicioSeleccionado?.duracionMinutos || 30,
-                costo,
-                estado: "Programada",
-                observaciones: formularioCita.observaciones.trim(),
-                recurrencia: "No repetir",
-                tratamiento_id: tratamientoPendienteAgenda.tratamientoId,
-                presupuesto_id: tratamientoPendienteAgenda.presupuestoId,
-            });
-
-            cerrarModalCita();
-            alert("Cita creada y conectada con el tratamiento correctamente.");
-        } catch (errorActual) {
-            const mensaje =
-                errorActual instanceof Error
-                    ? errorActual.message
-                    : "No se pudo crear la cita desde odontograma.";
-
-            setError(mensaje);
-            alert(mensaje);
-        } finally {
-            setGuardando(false);
-        }
-    }
-
-    function cambiarDenticion(nuevaDenticion: Denticion) {
-        if (!odontograma) return;
-
-        setDenticionActiva(nuevaDenticion);
-
-        const piezaInicial =
-            odontograma.piezas.find(
-                (pieza) =>
-                    pieza.denticion === nuevaDenticion &&
-                    pieza.codigo === (nuevaDenticion === "Permanente" ? "11" : "51")
-            ) ||
-            odontograma.piezas.find((pieza) => pieza.denticion === nuevaDenticion);
-
-        if (!piezaInicial) return;
-
-        setPiezaSeleccionada(piezaInicial.codigo);
-        setCaraSeleccionada("centro");
-        seleccionarEstado(piezaInicial.caras.centro);
-        setNotaEdicion(piezaInicial.nota || "");
-    }
-
-    async function guardarOdontogramaActual(nuevoOdontograma: OdontogramaPaciente) {
-        if (guardadoEnCursoRef.current) return;
-        guardadoEnCursoRef.current = true;
+        guardandoRef.current = true;
         setGuardandoOdontograma(true);
         setError("");
+        const versionEnviada = actual;
+
         try {
-            const guardado = await guardarOdontogramaSupabase(nuevoOdontograma);
-            if (!guardado) throw new Error("No se pudo confirmar el odontograma guardado.");
-            setOdontograma(normalizarOdontograma(nuevoOdontograma.pacienteId, guardado as OdontogramaLegacy));
-        } catch (errorActual) {
-            const mensaje =
-                errorActual instanceof Error
-                    ? errorActual.message
-                    : "No se pudo guardar el odontograma .";
-            setError(mensaje);
-            alert(mensaje);
+            const guardado = await guardarOdontogramaSupabase(actual);
+            if (!guardado) throw new Error("No se pudo confirmar el guardado.");
+            const normalizado = normalizarOdontograma(pacienteId, guardado);
+
+            // Si el usuario NO siguió editando mientras guardábamos, sincronizamos versión y limpiamos flag
+            if (odontogramaRef.current === versionEnviada) {
+                setOdontograma(normalizado);
+                odontogramaRef.current = normalizado;
+                setHayCambiosPendientes(false);
+                cambiosPendientesRef.current = false;
+            } else if (odontogramaRef.current) {
+                // El usuario siguió pintando: adoptamos la nueva versión del servidor y reprogramamos guardado
+                const actualizado = { ...odontogramaRef.current, version: normalizado.version };
+                setOdontograma(actualizado);
+                odontogramaRef.current = actualizado;
+                programarAutoGuardado();
+            }
+            setUltimoGuardado(horaActualLocal());
+        } catch (err) {
+            setError(err instanceof Error ? err.message : "No se pudo guardar el odontograma.");
         } finally {
-            guardadoEnCursoRef.current = false;
+            guardandoRef.current = false;
             setGuardandoOdontograma(false);
         }
     }
 
-    function seleccionarPieza(codigo: string) {
-        const pieza = odontograma?.piezas.find((item) => item.codigo === codigo);
+    function programarAutoGuardado() {
+        if (timerGuardadoRef.current) window.clearTimeout(timerGuardadoRef.current);
+        timerGuardadoRef.current = window.setTimeout(() => {
+            void persistirEnServidor();
+        }, 1100);
+    }
 
-        setPiezaSeleccionada(codigo);
-        setCaraSeleccionada("centro");
+    useEffect(() => {
+        return () => {
+            if (timerGuardadoRef.current) window.clearTimeout(timerGuardadoRef.current);
+        };
+    }, []);
 
-        if (pieza) {
-            setDenticionActiva(pieza.denticion);
-            seleccionarEstado(pieza.caras.centro);
-            setNotaEdicion(pieza.nota || "");
+    function aplicarCambioLocal(
+        transformar: (actual: OdontogramaPacienteSupabase) => OdontogramaPacienteSupabase
+    ) {
+        const actual = odontogramaRef.current;
+        if (!actual) return;
+
+        setPilaDeshacer((prev) => [actual, ...prev].slice(0, 20));
+        const siguiente = transformar(actual);
+        setOdontograma(siguiente);
+        odontogramaRef.current = siguiente;
+        setHayCambiosPendientes(true);
+        cambiosPendientesRef.current = true;
+        setAviso("");
+        programarAutoGuardado();
+    }
+
+    function deshacerUltimoCambio() {
+        if (pilaDeshacer.length === 0 || !odontogramaRef.current) return;
+        const [anterior, ...resto] = pilaDeshacer;
+        const restaurado = { ...anterior, version: odontogramaRef.current.version };
+        setPilaDeshacer(resto);
+        setOdontograma(restaurado);
+        odontogramaRef.current = restaurado;
+        setHayCambiosPendientes(true);
+        cambiosPendientesRef.current = true;
+        programarAutoGuardado();
+    }
+
+    const piezaActiva = useMemo(
+        () => odontograma?.piezas.find((p) => p.codigo === piezaSeleccionada) || null,
+        [odontograma, piezaSeleccionada]
+    );
+
+    const piezasConHallazgos = useMemo(
+        () => (odontograma?.piezas || []).filter(piezaTieneHallazgos),
+        [odontograma]
+    );
+
+    const resumenEstadisticas = useMemo(() => {
+        const piezas = odontograma?.piezas || [];
+        let caries = 0;
+        let restauradas = 0;
+        let ausentesOExt = 0;
+        let protesisEndo = 0;
+        for (const p of piezas) {
+            const vals = Object.values(p.caras);
+            if (vals.includes("Caries")) caries += 1;
+            if (vals.includes("Resina") || vals.includes("Sellante")) restauradas += 1;
+            if (vals.includes("Ausente") || vals.includes("Extracción")) ausentesOExt += 1;
+            if (vals.includes("Corona") || vals.includes("Endodoncia") || vals.includes("Implante")) {
+                protesisEndo += 1;
+            }
         }
-    }
+        return { caries, restauradas, ausentesOExt, protesisEndo };
+    }, [odontograma]);
 
-    function seleccionarCara(codigo: string, cara: CaraDental) {
-        const pieza = odontograma?.piezas.find((item) => item.codigo === codigo);
-
+    function seleccionarPiezaEnPanel(codigo: string, cara?: CaraDental) {
+        const pieza = odontogramaRef.current?.piezas.find((p) => p.codigo === codigo);
+        if (!pieza) return;
+        const caraDestino = cara || primerEstadoHallazgo(pieza).cara;
         setPiezaSeleccionada(codigo);
-        setCaraSeleccionada(cara);
-
-        if (pieza) {
-            setDenticionActiva(pieza.denticion);
-            seleccionarEstado(pieza.caras[cara]);
-            setNotaEdicion(pieza.nota || "");
-        }
+        setCaraSeleccionada(caraDestino);
+        setNotaEdicion(pieza.nota || "");
+        sincronizarFormularioProcedimiento(pieza.caras[caraDestino]);
     }
 
-    function aplicarEstadoEnCara() {
-        if (!odontograma || !piezaActiva) return;
+    function pintarSuperficie(codigo: string, cara: CaraDental, estado: EstadoDental) {
+        aplicarCambioLocal((actual) => {
+            const piezaObj = actual.piezas.find((p) => p.codigo === codigo);
+            if (!piezaObj) return actual;
+            const estadoActualCara = piezaObj.caras[cara];
+            // Toggle inteligente: si volvés a tocar con el mismo estado, vuelve a Sano
+            const estadoFinal: EstadoDental =
+                estado !== "Sano" && estadoActualCara === estado ? "Sano" : estado;
 
-        const nuevasPiezas = odontograma.piezas.map((pieza) => {
-            if (pieza.codigo !== piezaSeleccionada) return pieza;
-
-            return {
-                ...pieza,
-                caras: {
-                    ...pieza.caras,
-                    [caraSeleccionada]: estadoSeleccionado,
-                },
-                nota: notaEdicion.trim() || pieza.nota,
-                actualizadoEn: fechaHoraCompleta(),
-            };
-        });
-
-        const nuevoHistorial: HistorialOdontograma = {
-            id: crypto.randomUUID(),
-            fecha: fechaHoyLocal(),
-            hora: horaActualLocal(),
-            piezaCodigo: piezaSeleccionada,
-            piezaNumeroLegacy: piezaActiva.numeroLegacy,
-            cara: caraSeleccionada,
-            estado: estadoSeleccionado,
-            nota: notaEdicion.trim(),
-            usuarioNombre: usuario?.nombre || "Usuario no identificado",
-        };
-
-        const nuevoOdontograma: OdontogramaPaciente = {
-            ...odontograma,
-            piezas: nuevasPiezas,
-            historial: [nuevoHistorial, ...odontograma.historial],
-            actualizadoEn: fechaHoraCompleta(),
-        };
-
-        guardarOdontogramaActual(nuevoOdontograma);
-    }
-
-    function aplicarEstadoEnTodaLaPieza() {
-        if (!odontograma || !piezaActiva) return;
-
-        const nuevasPiezas = odontograma.piezas.map((pieza) => {
-            if (pieza.codigo !== piezaSeleccionada) return pieza;
-
-            return {
-                ...pieza,
-                caras: {
-                    sup: estadoSeleccionado,
-                    der: estadoSeleccionado,
-                    inf: estadoSeleccionado,
-                    izq: estadoSeleccionado,
-                    centro: estadoSeleccionado,
-                },
-                nota: notaEdicion.trim() || pieza.nota,
-                actualizadoEn: fechaHoraCompleta(),
-            };
-        });
-
-        const nuevoHistorial: HistorialOdontograma = {
-            id: crypto.randomUUID(),
-            fecha: fechaHoyLocal(),
-            hora: horaActualLocal(),
-            piezaCodigo: piezaSeleccionada,
-            piezaNumeroLegacy: piezaActiva.numeroLegacy,
-            cara: "todas",
-            estado: estadoSeleccionado,
-            nota: notaEdicion.trim(),
-            usuarioNombre: usuario?.nombre || "Usuario no identificado",
-        };
-
-        const nuevoOdontograma: OdontogramaPaciente = {
-            ...odontograma,
-            piezas: nuevasPiezas,
-            historial: [nuevoHistorial, ...odontograma.historial],
-            actualizadoEn: fechaHoraCompleta(),
-        };
-
-        guardarOdontogramaActual(nuevoOdontograma);
-    }
-
-    function limpiarPiezaSeleccionada() {
-        if (!odontograma || !piezaActiva) return;
-
-        const confirmar = window.confirm(
-            `¿Seguro que deseas limpiar la pieza ${piezaActiva.codigo}?`
-        );
-
-        if (!confirmar) return;
-
-        const nuevasPiezas = odontograma.piezas.map((pieza) => {
-            if (pieza.codigo !== piezaSeleccionada) return pieza;
-
-            return {
-                ...pieza,
-                caras: crearCarasVacias(),
+            const nuevoEvento: HistorialOdontogramaSupabase = {
+                id: crypto.randomUUID(),
+                fecha: fechaHoyLocal(),
+                hora: horaActualLocal(),
+                piezaCodigo: codigo,
+                piezaNumeroLegacy: piezaObj.numeroLegacy,
+                cara,
+                estado: estadoFinal,
                 nota: "",
-                actualizadoEn: fechaHoraCompleta(),
+                usuarioNombre: perfil?.nombre || "Usuario clínico",
+            };
+
+            return {
+                ...actual,
+                actualizadoEn: fechaHoraTexto(),
+                piezas: actual.piezas.map((p) =>
+                    p.codigo !== codigo
+                        ? p
+                        : {
+                              ...p,
+                              caras: { ...p.caras, [cara]: estadoFinal },
+                              actualizadoEn: fechaHoraTexto(),
+                          }
+                ),
+                historial: [nuevoEvento, ...actual.historial],
             };
         });
+    }
 
-        const nuevoHistorial: HistorialOdontograma = {
-            id: crypto.randomUUID(),
-            fecha: fechaHoyLocal(),
-            hora: horaActualLocal(),
-            piezaCodigo: piezaSeleccionada,
-            piezaNumeroLegacy: piezaActiva.numeroLegacy,
-            cara: "todas",
-            estado: "Sano",
-            nota: "Pieza restablecida a estado sano.",
-            usuarioNombre: usuario?.nombre || "Usuario no identificado",
-        };
+    function pintarPiezaCompleta(codigo: string, estado: EstadoDental) {
+        aplicarCambioLocal((actual) => {
+            const piezaObj = actual.piezas.find((p) => p.codigo === codigo);
+            if (!piezaObj) return actual;
+            const yaTieneTodo = Object.values(piezaObj.caras).every((c) => c === estado);
+            const estadoFinal: EstadoDental = estado !== "Sano" && yaTieneTodo ? "Sano" : estado;
 
-        const nuevoOdontograma: OdontogramaPaciente = {
-            ...odontograma,
-            piezas: nuevasPiezas,
-            historial: [nuevoHistorial, ...odontograma.historial],
-            actualizadoEn: fechaHoraCompleta(),
-        };
+            const nuevoEvento: HistorialOdontogramaSupabase = {
+                id: crypto.randomUUID(),
+                fecha: fechaHoyLocal(),
+                hora: horaActualLocal(),
+                piezaCodigo: codigo,
+                piezaNumeroLegacy: piezaObj.numeroLegacy,
+                cara: "todas",
+                estado: estadoFinal,
+                nota: "",
+                usuarioNombre: perfil?.nombre || "Usuario clínico",
+            };
 
-        guardarOdontogramaActual(nuevoOdontograma);
-        setNotaEdicion("");
+            return {
+                ...actual,
+                actualizadoEn: fechaHoraTexto(),
+                piezas: actual.piezas.map((p) =>
+                    p.codigo !== codigo
+                        ? p
+                        : {
+                              ...p,
+                              caras: {
+                                  sup: estadoFinal,
+                                  der: estadoFinal,
+                                  inf: estadoFinal,
+                                  izq: estadoFinal,
+                                  centro: estadoFinal,
+                              },
+                              actualizadoEn: fechaHoraTexto(),
+                          }
+                ),
+                historial: [nuevoEvento, ...actual.historial],
+            };
+        });
+    }
+
+    function manejarClickCara(codigo: string, cara: CaraDental) {
+        seleccionarPiezaEnPanel(codigo, cara);
+        if (herramienta === "Inspeccionar") return;
+        if (ESTADOS_PIEZA_COMPLETA.has(herramienta)) {
+            pintarPiezaCompleta(codigo, herramienta);
+            sincronizarFormularioProcedimiento(herramienta);
+        } else {
+            pintarSuperficie(codigo, cara, herramienta);
+            sincronizarFormularioProcedimiento(herramienta);
+        }
+    }
+
+    function manejarClickPieza(codigo: string) {
+        seleccionarPiezaEnPanel(codigo);
+        if (herramienta !== "Inspeccionar" && ESTADOS_PIEZA_COMPLETA.has(herramienta)) {
+            pintarPiezaCompleta(codigo, herramienta);
+            sincronizarFormularioProcedimiento(herramienta);
+        }
+    }
+
+    function guardarNotaPieza() {
+        if (!piezaActiva) return;
+        aplicarCambioLocal((actual) => ({
+            ...actual,
+            actualizadoEn: fechaHoraTexto(),
+            piezas: actual.piezas.map((p) =>
+                p.codigo !== piezaActiva.codigo
+                    ? p
+                    : { ...p, nota: notaEdicion.trim(), actualizadoEn: fechaHoraTexto() }
+            ),
+        }));
+        setAviso(`Nota de la pieza ${piezaActiva.codigo} actualizada.`);
     }
 
     function limpiarOdontogramaCompleto() {
-        if (!odontograma) return;
-
-        const confirmar = window.confirm(
-            "¿Seguro que deseas restablecer todo el odontograma a sano? Esta acción agregará un registro al historial."
-        );
-
-        if (!confirmar) return;
-
-        const nuevoHistorial: HistorialOdontograma = {
-            id: crypto.randomUUID(),
-            fecha: fechaHoyLocal(),
-            hora: horaActualLocal(),
-            piezaCodigo: "TODAS",
-            cara: "todas",
-            estado: "Sano",
-            nota: "Odontograma completo restablecido a estado sano.",
-            usuarioNombre: usuario?.nombre || "Usuario no identificado",
-        };
-
-        const nuevoOdontograma: OdontogramaPaciente = {
-            ...odontograma,
-            piezas: FDI_PIEZAS.map(crearPiezaBase),
-            historial: [nuevoHistorial, ...odontograma.historial],
-            actualizadoEn: fechaHoraCompleta(),
-        };
-
-        guardarOdontogramaActual(nuevoOdontograma);
-        setDenticionActiva("Permanente");
-        setPiezaSeleccionada("11");
-        setCaraSeleccionada("centro");
-        seleccionarEstado("Sano");
-        setNotaEdicion("");
+        if (!window.confirm("¿Restablecer todas las piezas del odontograma a estado sano?")) return;
+        aplicarCambioLocal((actual) => ({
+            ...actual,
+            actualizadoEn: fechaHoraTexto(),
+            piezas: FDI_PIEZAS.map((b) => ({
+                ...b,
+                caras: crearCarasSanas(),
+                nota: "",
+                actualizadoEn: "",
+            })),
+            historial: [
+                {
+                    id: crypto.randomUUID(),
+                    fecha: fechaHoyLocal(),
+                    hora: horaActualLocal(),
+                    piezaCodigo: "TODAS",
+                    cara: "todas",
+                    estado: "Sano",
+                    nota: "Odontograma restablecido a estado sano.",
+                    usuarioNombre: perfil?.nombre || "Usuario clínico",
+                },
+                ...actual.historial,
+            ],
+        }));
     }
-    async function crearTratamientoDesdePieza() {
+
+    async function crearTratamientoYPresupuesto() {
         if (!paciente || !piezaActiva) return;
-
         if (!procedimientoNombre.trim()) {
-            alert("Indicá el nombre del tratamiento.");
+            setError("Indicá el nombre del procedimiento.");
             return;
         }
-
-        const total = numeroSeguro(procedimientoCosto);
-
-        if (total < 0) {
-            alert("El costo no puede ser negativo.");
-            return;
-        }
-
-        const descripcionTratamiento =
+        const total = Math.max(0, Number(procedimientoCosto || 0));
+        const estadoActual = piezaActiva.caras[caraSeleccionada];
+        const caraTexto = nombreAnatomicoCara(piezaActiva, caraSeleccionada);
+        const descripcion =
             procedimientoDescripcion.trim() ||
-            `Tratamiento generado desde odontograma. Pieza ${piezaActiva.codigo}, cara ${CARAS_LABELS[caraSeleccionada]}, estado ${estadoSeleccionado}.`;
+            `Pieza ${piezaActiva.codigo} (${caraTexto}) · ${estadoActual}.`;
 
-        setGuardando(true);
+        setProcesandoAccion(true);
         setError("");
-
         try {
+            if (cambiosPendientesRef.current) await persistirEnServidor();
             const tratamiento = await crearTratamientoSupabase({
                 paciente_id: paciente.id,
                 nombre: `${procedimientoNombre.trim()} · Pieza ${piezaActiva.codigo}`,
-                descripcion: descripcionTratamiento,
+                descripcion,
                 total,
                 abonado: 0,
                 estado: "Planificado",
@@ -1180,22 +634,20 @@ export default function OdontogramaPage() {
             const presupuesto = await crearPresupuestoSupabase({
                 paciente_id: paciente.id,
                 descuento: 0,
-                observaciones: `Presupuesto generado automáticamente al crear tratamiento desde odontograma. Tratamiento ${tratamiento.id}. Pieza ${piezaActiva.codigo}, cara ${CARAS_LABELS[caraSeleccionada]}, estado dental ${estadoSeleccionado}.`,
+                observaciones: `Generado desde odontograma · Pieza ${piezaActiva.codigo} (${caraTexto}).`,
                 origen: "Odontograma",
                 pieza_codigo: piezaActiva.codigo,
                 cara: caraSeleccionada,
-                estado_dental: estadoSeleccionado,
+                estado_dental: estadoActual,
                 items: [
                     {
                         pieza_codigo: piezaActiva.codigo,
                         pieza_numero: piezaActiva.codigo,
                         cara: caraSeleccionada,
-                        estado_dental: estadoSeleccionado,
+                        estado_dental: estadoActual,
                         nombre: procedimientoNombre.trim(),
                         tratamiento: procedimientoNombre.trim(),
-                        descripcion:
-                            procedimientoDescripcion.trim() ||
-                            `Procedimiento sugerido desde odontograma para pieza ${piezaActiva.codigo}.`,
+                        descripcion,
                         cantidad: 1,
                         precio_unitario: total,
                         estado: "Pendiente",
@@ -1203,1178 +655,945 @@ export default function OdontogramaPage() {
                 ],
             });
 
-            abrirModalCitaDesdeTratamiento({
+            const servMatch = servicios.find((s) =>
+                s.nombre.toLowerCase().includes(procedimientoNombre.trim().toLowerCase().slice(0, 6))
+            );
+            setTratamientoPendienteAgenda({
                 tratamientoId: tratamiento.id,
                 presupuestoId: presupuesto?.id || "",
                 nombreTratamiento: procedimientoNombre.trim(),
-                descripcion: descripcionTratamiento,
+                descripcion,
                 total,
                 piezaCodigo: piezaActiva.codigo,
                 cara: caraSeleccionada,
-                estadoDental: estadoSeleccionado,
+                estadoDental: estadoActual,
             });
-        } catch (errorActual) {
-            const mensaje =
-                errorActual instanceof Error
-                    ? errorActual.message
-                    : "No se pudo crear tratamiento y presupuesto desde odontograma.";
-
-            setError(mensaje);
-            alert(mensaje);
+            setFormularioCita({
+                doctorId: doctores[0]?.id || "",
+                servicioId: servMatch?.id || servicios[0]?.id || "",
+                servicioNombre: servMatch?.nombre || procedimientoNombre.trim(),
+                fecha: fechaHoyLocal(),
+                hora: "09:00",
+                costo: String(total),
+                observaciones: `Tratamiento desde odontograma · Pieza ${piezaActiva.codigo}.`,
+            });
+            setModalCitaAbierto(true);
+            setAviso("Tratamiento y presupuesto creados. Podés agendar la cita ahora o cerrar.");
+        } catch (err) {
+            setError(err instanceof Error ? err.message : "No se pudo crear el tratamiento.");
         } finally {
-            setGuardando(false);
+            setProcesandoAccion(false);
         }
     }
 
-    async function crearPresupuestoDesdePieza() {
-        if (!paciente || !piezaActiva) return;
-
-        if (!procedimientoNombre.trim()) {
-            alert("Indicá el nombre del procedimiento.");
-            return;
-        }
-
-        const total = numeroSeguro(procedimientoCosto);
-
-        if (total < 0) {
-            alert("El costo no puede ser negativo.");
-            return;
-        }
-
-        setGuardando(true);
+    async function generarPresupuestoTodosHallazgos() {
+        if (!paciente || piezasConHallazgos.length === 0) return;
+        setProcesandoAccion(true);
         setError("");
-
         try {
+            if (cambiosPendientesRef.current) await persistirEnServidor();
+            const items = piezasConHallazgos.map((pieza) => {
+                const { cara, estado } = primerEstadoHallazgo(pieza);
+                const sug = PROCEDIMIENTOS_SUGERIDOS[estado] || PROCEDIMIENTOS_SUGERIDOS.Observación;
+                const match = servicios.find((s) =>
+                    s.nombre.toLowerCase().includes(estado.toLowerCase().slice(0, 5))
+                );
+                return {
+                    pieza_codigo: pieza.codigo,
+                    pieza_numero: pieza.codigo,
+                    cara,
+                    estado_dental: estado,
+                    nombre: `${match?.nombre || sug.nombre} (Pieza ${pieza.codigo})`,
+                    tratamiento: match?.nombre || sug.nombre,
+                    descripcion: `${pieza.nombre} · ${nombreAnatomicoCara(pieza, cara)} · ${estado}`,
+                    cantidad: 1,
+                    precio_unitario: Number(match?.precio ?? sug.costo),
+                    estado: "Pendiente",
+                };
+            });
+
             await crearPresupuestoSupabase({
                 paciente_id: paciente.id,
                 descuento: 0,
-                observaciones: `Presupuesto generado desde odontograma. Pieza ${piezaActiva.codigo}, cara ${CARAS_LABELS[caraSeleccionada]}, estado dental ${estadoSeleccionado}.`,
+                observaciones: `Plan integral generado desde odontograma (${items.length} pieza(s) con hallazgos).`,
                 origen: "Odontograma",
-                pieza_codigo: piezaActiva.codigo,
-                cara: caraSeleccionada,
-                estado_dental: estadoSeleccionado,
-                items: [
-                    {
-                        pieza_codigo: piezaActiva.codigo,
-                        pieza_numero: piezaActiva.codigo,
-                        cara: caraSeleccionada,
-                        estado_dental: estadoSeleccionado,
-                        nombre: procedimientoNombre.trim(),
-                        tratamiento: procedimientoNombre.trim(),
-                        descripcion:
-                            procedimientoDescripcion.trim() ||
-                            `Procedimiento sugerido desde odontograma para pieza ${piezaActiva.codigo}.`,
-                        cantidad: 1,
-                        precio_unitario: total,
-                        estado: "Pendiente",
-                    },
-                ],
+                items,
             });
-
-            alert("Presupuesto creado desde el odontograma correctamente.");
-        } catch (errorActual) {
-            const mensaje =
-                errorActual instanceof Error
-                    ? errorActual.message
-                    : "No se pudo crear el presupuesto desde odontograma.";
-
-            setError(mensaje);
-            alert(mensaje);
+            setAviso(`Presupuesto integral creado con ${items.length} procedimiento(s).`);
+        } catch (err) {
+            setError(err instanceof Error ? err.message : "No se pudo generar el presupuesto integral.");
         } finally {
-            setGuardando(false);
+            setProcesandoAccion(false);
         }
     }
 
-    function renderCaraCuadrado(pieza: PiezaDental, cara: CaraDental, points: string) {
-        const estado = pieza.caras[cara];
-        const color = colorEstado(estado);
-        const seleccionada =
-            pieza.codigo === piezaSeleccionada && cara === caraSeleccionada;
-        const esSano = estado === "Sano";
-
-        return (
-            <polygon
-                key={`${pieza.codigo}-${cara}`}
-                points={points}
-                fill={esSano ? "#ffffff" : color.fill}
-                stroke={seleccionada ? "#0f766e" : esSano ? "#cbd5e1" : color.stroke}
-                strokeWidth={seleccionada ? 2.3 : 1.15}
-                className="cursor-pointer transition-all hover:opacity-90"
-                onClick={(event) => {
-                    event.stopPropagation();
-                    seleccionarCara(pieza.codigo, cara);
-                }}
-            />
-        );
+    async function confirmarCitaTratamiento(event: FormEvent<HTMLFormElement>) {
+        event.preventDefault();
+        if (!paciente || !tratamientoPendienteAgenda) return;
+        const doc = doctores.find((d) => d.id === formularioCita.doctorId);
+        const serv = servicios.find((s) => s.id === formularioCita.servicioId);
+        if (!doc || !serv) {
+            setError("Seleccioná doctor y servicio para agendar la cita.");
+            return;
+        }
+        setProcesandoAccion(true);
+        setError("");
+        try {
+            await crearCitasSupabase({
+                paciente_id: paciente.id,
+                paciente_nombre: paciente.nombre,
+                doctor_id: doc.id,
+                doctor_nombre: doc.nombre,
+                servicio_id: serv.id,
+                servicio_nombre: serv.nombre,
+                fecha: formularioCita.fecha,
+                hora: formularioCita.hora,
+                duracion_minutos: serv.duracion_minutos || 30,
+                costo: Number(formularioCita.costo || 0),
+                estado: "Programada",
+                observaciones: formularioCita.observaciones.trim(),
+                recurrencia: "No repetir",
+                tratamiento_id: tratamientoPendienteAgenda.tratamientoId,
+                presupuesto_id: tratamientoPendienteAgenda.presupuestoId || null,
+            });
+            setModalCitaAbierto(false);
+            setTratamientoPendienteAgenda(null);
+            setAviso("Cita agendada y vinculada al tratamiento correctamente.");
+        } catch (err) {
+            setError(err instanceof Error ? err.message : "No se pudo agendar la cita.");
+        } finally {
+            setProcesandoAccion(false);
+        }
     }
 
-    function renderPiezaCuadro(pieza: PiezaDental) {
-        const seleccionada = pieza.codigo === piezaSeleccionada;
-        const tieneHallazgos = Object.values(pieza.caras).some(
-            (cara) => cara !== "Sano"
-        );
+    // Separación de arcadas y cuadrantes
+    const filtrarCuadrante = (lista: PiezaDental[], qDerecho: string, qIzquierdo: string) => {
+        const der = lista.filter((p) => p.codigo.startsWith(qDerecho));
+        const izq = lista.filter((p) => p.codigo.startsWith(qIzquierdo));
+        return { der, izq };
+    };
 
+    const permSup = useMemo(
+        () => filtrarCuadrante((odontograma?.piezas || []).filter((p) => p.denticion === "Permanente" && p.arcada === "Superior"), "1", "2"),
+        [odontograma]
+    );
+    const permInf = useMemo(
+        () => filtrarCuadrante((odontograma?.piezas || []).filter((p) => p.denticion === "Permanente" && p.arcada === "Inferior"), "4", "3"),
+        [odontograma]
+    );
+    const tempSup = useMemo(
+        () => filtrarCuadrante((odontograma?.piezas || []).filter((p) => p.denticion === "Temporal" && p.arcada === "Superior"), "5", "6"),
+        [odontograma]
+    );
+    const tempInf = useMemo(
+        () => filtrarCuadrante((odontograma?.piezas || []).filter((p) => p.denticion === "Temporal" && p.arcada === "Inferior"), "8", "7"),
+        [odontograma]
+    );
+
+    const renderFilaArcada = (
+        titulo: string,
+        der: PiezaDental[],
+        izq: PiezaDental[],
+        mostrarDer: boolean,
+        mostrarIzq: boolean,
+        esCompacta = false
+    ) => {
+        if (!mostrarDer && !mostrarIzq) return null;
         return (
-            <div
-                key={pieza.codigo}
-                className={`rounded-2xl border p-2 transition-all ${seleccionada
-                    ? "border-teal-300 bg-teal-50 shadow-[0_10px_24px_rgba(20,184,166,0.16)]"
-                    : "border-slate-200 bg-white hover:border-slate-300 hover:shadow-sm"
-                    }`}
-            >
-                <button
-                    type="button"
-                    onClick={() => seleccionarPieza(pieza.codigo)}
-                    className="mb-2 flex w-full items-center justify-between gap-2"
-                >
-                    <span className="rounded-full bg-slate-900 px-2.5 py-1 text-[10px] font-black text-white">
-                        {pieza.codigo}
+            <div className="space-y-2">
+                <div className="flex items-center justify-between px-1">
+                    <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                        {titulo}
                     </span>
+                    <div className="hidden items-center gap-6 text-[10px] font-semibold uppercase tracking-wider text-slate-400 sm:flex">
+                        {mostrarDer && <span>Derecha</span>}
+                        {mostrarIzq && <span>Izquierda</span>}
+                    </div>
+                </div>
 
-                    <span
-                        className={`rounded-full px-2 py-0.5 text-[9px] font-black ${tieneHallazgos
-                            ? "bg-amber-50 text-amber-700"
-                            : "bg-emerald-50 text-emerald-700"
-                            }`}
-                    >
-                        {tieneHallazgos ? "Hallazgo" : "Sano"}
-                    </span>
-                </button>
-
-                <button
-                    type="button"
-                    onClick={() => seleccionarPieza(pieza.codigo)}
-                    className="mx-auto block h-[68px] w-[68px]"
-                    title={`Pieza ${pieza.codigo}`}
-                >
-                    <svg
-                        viewBox="0 0 72 72"
-                        className="h-full w-full"
-                        role="img"
-                        aria-label={`Superficies de la pieza ${pieza.codigo}`}
-                    >
-                        <rect
-                            x="6"
-                            y="6"
-                            width="60"
-                            height="60"
-                            rx="10"
-                            fill="#ffffff"
-                            stroke={seleccionada ? "#0f766e" : "#cbd5e1"}
-                            strokeWidth={seleccionada ? 2.2 : 1.2}
-                        />
-
-                        {renderCaraCuadrado(pieza, "sup", "12,12 60,12 48,26 24,26")}
-                        {renderCaraCuadrado(pieza, "der", "60,12 60,60 48,48 48,26")}
-                        {renderCaraCuadrado(pieza, "inf", "12,60 60,60 48,48 24,48")}
-                        {renderCaraCuadrado(pieza, "izq", "12,12 24,26 24,48 12,60")}
-                        {renderCaraCuadrado(pieza, "centro", "24,26 48,26 48,48 24,48")}
-
-                        {pieza.caras.centro === "Ausente" && (
-                            <>
-                                <line
-                                    x1="15"
-                                    y1="15"
-                                    x2="57"
-                                    y2="57"
-                                    stroke="#334155"
-                                    strokeWidth="4"
-                                    strokeLinecap="round"
-                                />
-                                <line
-                                    x1="57"
-                                    y1="15"
-                                    x2="15"
-                                    y2="57"
-                                    stroke="#334155"
-                                    strokeWidth="4"
-                                    strokeLinecap="round"
-                                />
-                            </>
+                <div className="overflow-x-auto pb-2">
+                    <div className="mx-auto flex w-fit items-center justify-center gap-1.5">
+                        {mostrarDer && (
+                            <div className="flex items-center gap-1">
+                                {der.map((pieza) => (
+                                    <DienteOdontograma
+                                        key={pieza.codigo}
+                                        pieza={pieza}
+                                        seleccionada={pieza.codigo === piezaSeleccionada}
+                                        caraSeleccionada={pieza.codigo === piezaSeleccionada ? caraSeleccionada : null}
+                                        esCompacta={esCompacta}
+                                        onClickPieza={manejarClickPieza}
+                                        onClickCara={manejarClickCara}
+                                    />
+                                ))}
+                            </div>
                         )}
-                    </svg>
-                </button>
 
-                <p className="mt-2 truncate text-center text-[10px] font-bold text-slate-400">
-                    {pieza.nombre}
-                </p>
+                        {mostrarDer && mostrarIzq && (
+                            <div className="mx-1.5 h-24 w-px shrink-0 bg-slate-300/80" aria-hidden="true" />
+                        )}
+
+                        {mostrarIzq && (
+                            <div className="flex items-center gap-1">
+                                {izq.map((pieza) => (
+                                    <DienteOdontograma
+                                        key={pieza.codigo}
+                                        pieza={pieza}
+                                        seleccionada={pieza.codigo === piezaSeleccionada}
+                                        caraSeleccionada={pieza.codigo === piezaSeleccionada ? caraSeleccionada : null}
+                                        esCompacta={esCompacta}
+                                        onClickPieza={manejarClickPieza}
+                                        onClickCara={manejarClickCara}
+                                    />
+                                ))}
+                            </div>
+                        )}
+                    </div>
+                </div>
             </div>
+        );
+    };
+
+    if (cargando) {
+        return (
+            <AppShell titulo="Odontograma clínico" descripcion="Cargando carta dental..." moduloActivo="Pacientes">
+                <div className="glass-card rounded-3xl p-10 text-center">
+                    <Loader2 className="mx-auto h-8 w-8 animate-spin text-teal-600" />
+                    <p className="mt-3 text-sm font-semibold text-slate-500">Cargando odontograma del paciente...</p>
+                </div>
+            </AppShell>
         );
     }
 
     if (!paciente || !odontograma) {
         return (
-            <AppShell
-                titulo="Odontograma"
-                descripcion="Cargando información del paciente"
-                moduloActivo="Pacientes"
-            >
-                <section className="glass-card rounded-3xl p-10 text-center">
-                    <h2 className="text-2xl font-black text-slate-900">
-                        Cargando odontograma...
-                    </h2>
-                </section>
+            <AppShell titulo="Odontograma clínico" descripcion="Expediente dental" moduloActivo="Pacientes">
+                <div className="glass-card rounded-3xl p-10 text-center">
+                    <AlertTriangle className="mx-auto h-10 w-10 text-amber-500" />
+                    <p className="mt-3 text-base font-bold text-slate-800">
+                        {error || "No se encontró el paciente solicitado."}
+                    </p>
+                    <Link
+                        href="/pacientes"
+                        className="mt-5 inline-flex items-center gap-2 rounded-xl bg-slate-900 px-4 py-2.5 text-xs font-bold text-white"
+                    >
+                        <ArrowLeft className="h-4 w-4" />
+                        Volver a pacientes
+                    </Link>
+                </div>
             </AppShell>
         );
     }
 
+    const herramientaSuperficies = ESTADOS_DENTALES.filter((e) => e.categoria === "superficie");
+    const herramientaPieza = ESTADOS_DENTALES.filter((e) => e.categoria === "pieza");
+
     return (
         <AppShell
-            titulo="Odontograma"
-            descripcion="Mapa dental SVG interactivo, visual y profesional"
+            titulo={`Odontograma · ${paciente.nombre}`}
+            descripcion="Carta dental interactiva FDI en un clic · Dentición permanente, temporal y mixta"
             moduloActivo="Pacientes"
         >
-            {error && (
-                <section className="mb-4 rounded-2xl border border-red-100 bg-red-50 p-5">
-                    <div className="flex items-start gap-3">
-                        <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-red-700" />
-                        <div>
-                            <h3 className="text-sm font-black text-red-800">
-                                No se pudo sincronizar odontograma
-                            </h3>
-                            <p className="mt-1 text-xs leading-5 text-red-700">
-                                {error}
-                            </p>
-                        </div>
-                    </div>
-                </section>
-            )}
-
-            <section className="mb-4 flex flex-col gap-3 rounded-2xl border border-white bg-white/80 p-4 shadow-sm md:flex-row md:items-center md:justify-between">
-                <div>
-                    <p className="text-[11px] font-black uppercase tracking-[0.16em] text-teal-700">
-                        Odontograma clínico
-                    </p>
-                    <p className="mt-1 text-xs font-semibold text-slate-500">
-                        {guardandoOdontograma ? "Guardando cambios del odontograma..." : "Registrá hallazgos por pieza dental y convertí el plan en presupuesto."}
-                    </p>
-                </div>
-
-                <button
-                    type="button"
-                    onClick={cargarDatos}
-                    disabled={cargando || guardando}
-                    className="flex items-center justify-center gap-2 rounded-xl bg-slate-900 px-4 py-3 text-[12px] font-bold text-white hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-60"
-                >
-                    <RefreshCcw className={`h-4 w-4 ${cargando ? "animate-spin" : ""}`} />
-                    {cargando ? "Cargando..." : "Recargar"}
-                </button>
-            </section>
-
-            <section className="mb-4 flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
-                <Link
-                    href={`/pacientes/${paciente.id}`}
-                    className="flex w-fit items-center gap-2 rounded-xl bg-white px-4 py-3 text-[12px] font-bold text-slate-700 shadow-sm hover:bg-slate-50"
-                >
-                    <ArrowLeft className="h-4 w-4" />
-                    Volver al perfil
-                </Link>
-
-                <div className="flex flex-wrap gap-2">
+            {/* Barra de navegación y estado de guardado */}
+            <section className="mb-4 flex flex-wrap items-center justify-between gap-2.5">
+                <div className="flex flex-wrap items-center gap-2">
                     <Link
-                        href="/agenda"
-                        className="flex items-center gap-2 rounded-xl bg-white px-4 py-3 text-[12px] font-bold text-slate-700 shadow-sm hover:bg-slate-50"
+                        href={`/pacientes/${paciente.id}`}
+                        className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50"
                     >
-                        <Stethoscope className="h-4 w-4" />
-                        Agenda
+                        <ArrowLeft className="h-3.5 w-3.5" />
+                        Perfil
                     </Link>
-
+                    <Link
+                        href={`/pacientes/${paciente.id}/periodontograma`}
+                        className="inline-flex items-center gap-1.5 rounded-xl bg-rose-50 px-3.5 py-2 text-xs font-bold text-rose-700 hover:bg-rose-100"
+                    >
+                        <HeartPulse className="h-3.5 w-3.5" />
+                        Periodontograma
+                    </Link>
                     <Link
                         href={`/pacientes/${paciente.id}/presupuestos`}
-                        className="flex items-center gap-2 rounded-xl bg-blue-50 px-4 py-3 text-[12px] font-bold text-blue-700 hover:bg-blue-100"
+                        className="inline-flex items-center gap-1.5 rounded-xl bg-blue-50 px-3.5 py-2 text-xs font-bold text-blue-700 hover:bg-blue-100"
                     >
-                        <FileText className="h-4 w-4" />
+                        <FileText className="h-3.5 w-3.5" />
                         Presupuestos
                     </Link>
                 </div>
-            </section>
 
-            <section className="overflow-hidden rounded-3xl bg-slate-900 p-6 text-white shadow-[0_24px_80px_rgba(15,23,42,0.20)]">
-                <div className="grid gap-6 lg:grid-cols-[1fr_360px] lg:items-center">
-                    <div>
-                        <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-white/10">
-                            <Sparkles className="h-6 w-6 text-teal-300" />
-                        </div>
+                <div className="flex flex-wrap items-center gap-2">
+                    <span
+                        className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-semibold ${
+                            guardandoOdontograma
+                                ? "bg-sky-50 text-sky-700"
+                                : hayCambiosPendientes
+                                ? "bg-amber-50 text-amber-700"
+                                : "bg-emerald-50 text-emerald-700"
+                        }`}
+                    >
+                        {guardandoOdontograma ? (
+                            <>
+                                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                                Guardando...
+                            </>
+                        ) : hayCambiosPendientes ? (
+                            <>Cambios pendientes</>
+                        ) : (
+                            <>
+                                <Check className="h-3.5 w-3.5" />
+                                {ultimoGuardado ? `Guardado ${ultimoGuardado}` : "Al día"}
+                            </>
+                        )}
+                    </span>
 
-                        <h2 className="mt-5 text-3xl font-black">
-                            Odontograma SVG de {paciente.nombre}
-                        </h2>
+                    <button
+                        type="button"
+                        onClick={deshacerUltimoCambio}
+                        disabled={pilaDeshacer.length === 0}
+                        className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50 disabled:opacity-40"
+                        title="Deshacer último cambio"
+                    >
+                        <Undo2 className="h-3.5 w-3.5" />
+                        Deshacer
+                    </button>
 
-                        <p className="mt-3 max-w-3xl text-sm leading-6 text-white/55">
-                            Vista clínica interactiva con numeración FDI, selección por caras en cuadritos, dentición permanente e infantil.
-                        </p>
-
-                        <div className="mt-5 flex flex-wrap gap-2">
-                            <span className="rounded-xl bg-white/10 px-3 py-2 text-xs font-bold text-white/70">
-                                Clínica: {configuracion.nombreClinica}
-                            </span>
-                            <span className="rounded-xl bg-white/10 px-3 py-2 text-xs font-bold text-white/70">
-                                Cédula: {paciente.cedula || "No registrada"}
-                            </span>
-                            <span className="rounded-xl bg-white/10 px-3 py-2 text-xs font-bold text-white/70">
-                                Última actualización:{" "}
-                                {odontograma.actualizadoEn || "Sin cambios"}
-                            </span>
-                            <span className="rounded-xl bg-teal-400/20 px-3 py-2 text-xs font-bold text-teal-100">
-                                Dentición activa: {denticionActiva}
-                            </span>
-                        </div>
-                    </div>
-
-                    <div className="rounded-3xl bg-white/10 p-5 backdrop-blur">
-                        <p className="mono text-[10px] font-bold uppercase tracking-[0.14em] text-white/40">
-                            Resumen clínico
-                        </p>
-
-                        <div className="mt-4 grid gap-3 sm:grid-cols-2">
-                            <div className="rounded-2xl bg-white/10 p-4">
-                                <p className="text-[11px] font-bold text-white/45">
-                                    Piezas con hallazgos
-                                </p>
-                                <p className="mt-1 text-2xl font-black text-teal-300">
-                                    {piezasConHallazgos}
-                                </p>
-                            </div>
-
-                            <div className="rounded-2xl bg-white/10 p-4">
-                                <p className="text-[11px] font-bold text-white/45">
-                                    Caras alteradas
-                                </p>
-                                <p className="mt-1 text-2xl font-black text-amber-300">
-                                    {carasAlteradas}
-                                </p>
-                            </div>
-                        </div>
-                    </div>
+                    <button
+                        type="button"
+                        onClick={() => void persistirEnServidor()}
+                        disabled={!hayCambiosPendientes || guardandoOdontograma}
+                        className="inline-flex items-center gap-1.5 rounded-xl bg-teal-600 px-3.5 py-2 text-xs font-bold text-white shadow-xs hover:bg-teal-700 disabled:opacity-50"
+                    >
+                        <Save className="h-3.5 w-3.5" />
+                        Guardar
+                    </button>
                 </div>
             </section>
 
-            {(paciente.alergias || paciente.enfermedades || paciente.medicamentos) && (
-                <section className="mt-4 rounded-2xl border border-amber-100 bg-amber-50 p-5">
-                    <div className="flex items-start gap-3">
-                        <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-amber-700" />
-                        <div>
-                            <h3 className="text-sm font-black text-amber-800">
-                                Alertas clínicas del paciente
-                            </h3>
-                            <p className="mt-1 text-xs leading-5 text-amber-700">
-                                Alergias: {paciente.alergias || "No refiere"} · Enfermedades:{" "}
-                                {paciente.enfermedades || "No registra"} · Medicamentos:{" "}
-                                {paciente.medicamentos || "Ninguno"}.
-                            </p>
-                        </div>
-                    </div>
-                </section>
+            {error && (
+                <div className="mb-4 flex items-center gap-2 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs font-bold text-rose-700">
+                    <AlertTriangle className="h-4 w-4 shrink-0" />
+                    <span>{error}</span>
+                </div>
             )}
 
-            <section className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-                <div className="glass-card rounded-2xl p-5">
-                    <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-50 text-emerald-700">
-                        <CheckCircle2 className="h-[18px] w-[18px]" />
+            {aviso && (
+                <div className="mb-4 flex items-center gap-2 rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs font-bold text-emerald-700">
+                    <CheckCircle2 className="h-4 w-4 shrink-0" />
+                    <span>{aviso}</span>
+                </div>
+            )}
+
+            {/* Paleta de pinceles clínicos en 1 clic */}
+            <section className="glass-card mb-4 rounded-2xl p-4">
+                <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-100">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="mr-1 text-xs font-bold text-slate-600">Herramienta activa:</span>
+                        <button
+                            type="button"
+                            onClick={() => setHerramienta("Inspeccionar")}
+                            className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-bold transition ${
+                                herramienta === "Inspeccionar"
+                                    ? "border-slate-900 bg-slate-900 text-white shadow-xs"
+                                    : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
+                            }`}
+                        >
+                            <MousePointer2 className="h-3.5 w-3.5" />
+                            Inspeccionar
+                        </button>
+                        <span className="text-[11px] font-medium text-slate-400">
+                            {herramienta === "Inspeccionar"
+                                ? "Tocá una pieza para ver su detalle sin modificarla."
+                                : ESTADOS_PIEZA_COMPLETA.has(herramienta)
+                                ? `Tocá cualquier diente para marcar/quitar "${herramienta}" en toda la pieza.`
+                                : `Tocá cualquier cara del círculo para pintar/quitar "${herramienta}".`}
+                        </span>
                     </div>
-                    <h3 className="mt-4 text-[30px] font-black text-slate-800">
-                        {cantidadPiezasDenticion - piezasConHallazgos}
-                    </h3>
-                    <p className="mt-1 text-[12px] font-semibold text-slate-500">
-                        Piezas sanas
-                    </p>
+
+                    <div className="flex items-center rounded-xl bg-slate-100 p-1">
+                        {(["Permanente", "Temporal", "Mixta"] as VistaDenticion[]).map((v) => (
+                            <button
+                                key={v}
+                                type="button"
+                                onClick={() => setVistaDenticion(v)}
+                                className={`rounded-lg px-3 py-1 text-xs font-bold transition ${
+                                    vistaDenticion === v
+                                        ? "bg-white text-slate-900 shadow-xs"
+                                        : "text-slate-500 hover:text-slate-700"
+                                }`}
+                            >
+                                {v}
+                            </button>
+                        ))}
+                    </div>
                 </div>
 
-                <div className="glass-card rounded-2xl p-5">
-                    <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-teal-50 text-teal-700">
-                        <CircleDot className="h-[18px] w-[18px]" />
-                    </div>
-                    <h3 className="mt-4 text-[30px] font-black text-slate-800">
-                        {piezaSeleccionada}
-                    </h3>
-                    <p className="mt-1 text-[12px] font-semibold text-slate-500">
-                        Pieza FDI seleccionada
-                    </p>
-                </div>
+                <div className="mt-3 flex flex-wrap items-center gap-2">
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                        Por cara:
+                    </span>
+                    {herramientaSuperficies.map((cfg) => {
+                        const activa = herramienta === cfg.estado;
+                        return (
+                            <button
+                                key={cfg.estado}
+                                type="button"
+                                onClick={() => setHerramienta(cfg.estado)}
+                                title={cfg.descripcion}
+                                className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-bold transition ${
+                                    activa
+                                        ? "border-slate-900 bg-slate-900 text-white shadow-xs"
+                                        : `${cfg.badgeBg} ${cfg.badgeText} hover:brightness-95`
+                                }`}
+                            >
+                                {cfg.estado === "Sano" ? (
+                                    <Eraser className="h-3.5 w-3.5" />
+                                ) : (
+                                    <span
+                                        className="h-2.5 w-2.5 rounded-full border border-black/15"
+                                        style={{ backgroundColor: cfg.dot }}
+                                    />
+                                )}
+                                {cfg.label}
+                            </button>
+                        );
+                    })}
 
-                <div className="glass-card rounded-2xl p-5">
-                    <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-blue-50 text-blue-700">
-                        <HeartPulse className="h-[18px] w-[18px]" />
-                    </div>
-                    <h3 className="mt-4 text-[24px] font-black text-slate-800">
-                        {CARAS_LABELS[caraSeleccionada]}
-                    </h3>
-                    <p className="mt-1 text-[12px] font-semibold text-slate-500">
-                        Cara activa
-                    </p>
-                </div>
+                    <span className="ml-1 hidden h-5 w-px bg-slate-200 sm:inline-block" />
 
-                <div className="glass-card rounded-2xl p-5">
-                    <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-amber-50 text-amber-700">
-                        <Info className="h-[18px] w-[18px]" />
-                    </div>
-                    <h3 className="mt-4 text-[24px] font-black text-slate-800">
-                        {observacionesActivas}
-                    </h3>
-                    <p className="mt-1 text-[12px] font-semibold text-slate-500">
-                        Observaciones activas
-                    </p>
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                        Pieza completa:
+                    </span>
+                    {herramientaPieza.map((cfg) => {
+                        const activa = herramienta === cfg.estado;
+                        return (
+                            <button
+                                key={cfg.estado}
+                                type="button"
+                                onClick={() => setHerramienta(cfg.estado)}
+                                title={cfg.descripcion}
+                                className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-bold transition ${
+                                    activa
+                                        ? "border-slate-900 bg-slate-900 text-white shadow-xs"
+                                        : `${cfg.badgeBg} ${cfg.badgeText} hover:brightness-95`
+                                }`}
+                            >
+                                <span
+                                    className="h-2.5 w-2.5 rounded-full border border-black/15"
+                                    style={{ backgroundColor: cfg.dot }}
+                                />
+                                {cfg.label}
+                            </button>
+                        );
+                    })}
                 </div>
             </section>
 
-            <section className="mt-4 grid gap-4 xl:grid-cols-[minmax(0,1fr)_380px]">
-                <div className="space-y-4">
-                    <div className="glass-card rounded-3xl p-5">
-                        <div>
-                            <h3 className="text-[18px] font-black text-slate-800">
-                                Paleta clínica
-                            </h3>
-                            <p className="mt-1 text-xs text-slate-500">
-                                Seleccioná un estado y luego hacé clic sobre una cara del cuadrito.
-                            </p>
+            {/* Área principal: Carta dental + Panel inspector */}
+            <section className="grid gap-4 xl:grid-cols-[1fr_360px]">
+                {/* Carta dental interactiva */}
+                <div className="glass-card rounded-3xl p-4 sm:p-5">
+                    {/* KPIs compactos + filtro de cuadrante para móvil/tablet */}
+                    <div className="mb-4 flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-3">
+                        <div className="flex flex-wrap items-center gap-2 text-xs">
+                            <span className="rounded-lg bg-red-50 px-2.5 py-1 font-bold text-red-700">
+                                Caries: {resumenEstadisticas.caries}
+                            </span>
+                            <span className="rounded-lg bg-blue-50 px-2.5 py-1 font-bold text-blue-700">
+                                Restauradas: {resumenEstadisticas.restauradas}
+                            </span>
+                            <span className="rounded-lg bg-purple-50 px-2.5 py-1 font-bold text-purple-700">
+                                Prótesis/Endo: {resumenEstadisticas.protesisEndo}
+                            </span>
+                            <span className="rounded-lg bg-slate-100 px-2.5 py-1 font-bold text-slate-600">
+                                Ausentes/Ext.: {resumenEstadisticas.ausentesOExt}
+                            </span>
                         </div>
 
-                        <div className="mt-4 grid gap-3 md:grid-cols-2 xl:grid-cols-4">
-                            {ESTADOS_DENTALES.map((estado) => (
+                        <div className="flex flex-wrap items-center gap-1 rounded-xl bg-slate-100 p-1">
+                            {(
+                                [
+                                    ["Todos", "Completa"],
+                                    ["Q1", "Q1 Sup. Der"],
+                                    ["Q2", "Q2 Sup. Izq"],
+                                    ["Q4", "Q4 Inf. Der"],
+                                    ["Q3", "Q3 Inf. Izq"],
+                                ] as [CuadranteFiltro, string][]
+                            ).map(([id, label]) => (
                                 <button
-                                    key={estado.valor}
+                                    key={id}
                                     type="button"
-                                    onClick={() => seleccionarEstado(estado.valor)}
-                                    className={`rounded-2xl border p-4 text-left transition-all ${estadoSeleccionado === estado.valor
-                                        ? "ring-2 ring-teal-500 ring-offset-1"
-                                        : ""
-                                        } ${estado.boton}`}
+                                    onClick={() => setCuadranteFiltro(id)}
+                                    className={`rounded-lg px-2.5 py-1 text-[11px] font-bold transition ${
+                                        cuadranteFiltro === id
+                                            ? "bg-white text-slate-900 shadow-xs"
+                                            : "text-slate-500 hover:text-slate-700"
+                                    }`}
                                 >
-                                    <div className="flex items-center gap-2">
-                                        <span
-                                            className="h-4 w-4 rounded-md border"
-                                            style={{
-                                                backgroundColor: estado.fill,
-                                                borderColor: estado.stroke,
-                                            }}
-                                        />
-                                        <p className="text-sm font-black">{estado.etiqueta}</p>
-                                    </div>
-                                    <p className="mt-1 text-xs leading-5 opacity-80">
-                                        {estado.descripcion}
-                                    </p>
+                                    {label}
                                 </button>
                             ))}
                         </div>
                     </div>
 
-                    <div className="glass-card overflow-hidden rounded-3xl">
-                        <div className="border-b border-black/[0.04] px-6 py-5">
-                            <h3 className="text-[18px] font-black text-slate-800">
-                                Odontograma por superficies
-                            </h3>
-                            <p className="mt-1 text-xs text-slate-500">
-                                Vista por arcadas con numeración FDI. Cambiá entre permanente y niños; cada pieza se trabaja desde el cuadrito.
-                            </p>
+                    <div className="space-y-5">
+                        {(vistaDenticion === "Permanente" || vistaDenticion === "Mixta") && (
+                            <>
+                                {renderFilaArcada(
+                                    "Arcada Superior Permanente (18 – 28)",
+                                    permSup.der,
+                                    permSup.izq,
+                                    cuadranteFiltro === "Todos" || cuadranteFiltro === "Q1",
+                                    cuadranteFiltro === "Todos" || cuadranteFiltro === "Q2",
+                                    vistaDenticion === "Mixta"
+                                )}
+                            </>
+                        )}
+
+                        {(vistaDenticion === "Temporal" || vistaDenticion === "Mixta") && (
+                            <>
+                                {renderFilaArcada(
+                                    "Arcada Superior Temporal (55 – 65)",
+                                    tempSup.der,
+                                    tempSup.izq,
+                                    cuadranteFiltro === "Todos" || cuadranteFiltro === "Q1",
+                                    cuadranteFiltro === "Todos" || cuadranteFiltro === "Q2",
+                                    true
+                                )}
+                            </>
+                        )}
+
+                        <div className="flex items-center gap-3 px-2">
+                            <div className="h-px flex-1 bg-slate-200" />
+                            <span className="text-[10px] font-bold uppercase tracking-[0.18em] text-slate-400">
+                                Plano oclusal
+                            </span>
+                            <div className="h-px flex-1 bg-slate-200" />
                         </div>
 
-                        <div className="p-5">
-                            <div className="mb-4 flex flex-wrap gap-2">
-                                <button
-                                    type="button"
-                                    onClick={() => cambiarDenticion("Permanente")}
-                                    className={`rounded-xl px-4 py-2 text-[12px] font-black transition ${denticionActiva === "Permanente"
-                                        ? "bg-slate-900 text-white"
-                                        : "bg-slate-100 text-slate-600 hover:bg-slate-200"
-                                        }`}
-                                >
-                                    Permanente · 32 piezas
-                                </button>
+                        {(vistaDenticion === "Temporal" || vistaDenticion === "Mixta") && (
+                            <>
+                                {renderFilaArcada(
+                                    "Arcada Inferior Temporal (85 – 75)",
+                                    tempInf.der,
+                                    tempInf.izq,
+                                    cuadranteFiltro === "Todos" || cuadranteFiltro === "Q4",
+                                    cuadranteFiltro === "Todos" || cuadranteFiltro === "Q3",
+                                    true
+                                )}
+                            </>
+                        )}
 
-                                <button
-                                    type="button"
-                                    onClick={() => cambiarDenticion("Temporal")}
-                                    className={`rounded-xl px-4 py-2 text-[12px] font-black transition ${denticionActiva === "Temporal"
-                                        ? "bg-teal-600 text-white"
-                                        : "bg-teal-50 text-teal-700 hover:bg-teal-100"
-                                        }`}
-                                >
-                                    Niños / temporal · 20 piezas
-                                </button>
-                            </div>
-
-                            <div className="rounded-[36px] border border-slate-100 bg-gradient-to-b from-slate-50 to-white p-5">
-                                <div className="mb-5 flex items-center justify-between">
-                                    <h4 className="text-sm font-black text-slate-800">
-                                        Arcada superior
-                                    </h4>
-                                    <span className="rounded-full bg-white px-3 py-1 text-[11px] font-bold text-slate-500 shadow-sm">
-                                        {denticionActiva === "Permanente" ? "18 → 11 · 21 → 28" : "55 → 51 · 61 → 65"}
-                                    </span>
-                                </div>
-
-                                <div className="overflow-x-auto pb-2">
-                                    <div
-                                        className="grid gap-3"
-                                        style={{
-                                            gridTemplateColumns: `repeat(${columnasOdontograma}, minmax(84px, 1fr))`,
-                                            minWidth: denticionActiva === "Permanente" ? "760px" : "480px",
-                                        }}
-                                    >
-                                        {piezasSuperiores.map((pieza) =>
-                                            renderPiezaCuadro(pieza)
-                                        )}
-                                    </div>
-                                </div>
-
-                                <div className="my-4 flex items-center justify-center">
-                                    <div className="h-[2px] w-full rounded-full bg-gradient-to-r from-transparent via-slate-300 to-transparent" />
-                                    <span className="mx-4 whitespace-nowrap rounded-full bg-slate-900 px-5 py-2 text-[11px] font-black text-white shadow-sm">
-                                        Línea de oclusión
-                                    </span>
-                                    <div className="h-[2px] w-full rounded-full bg-gradient-to-r from-transparent via-slate-300 to-transparent" />
-                                </div>
-
-                                <div className="mb-5 flex items-center justify-between">
-                                    <h4 className="text-sm font-black text-slate-800">
-                                        Arcada inferior
-                                    </h4>
-                                    <span className="rounded-full bg-white px-3 py-1 text-[11px] font-bold text-slate-500 shadow-sm">
-                                        {denticionActiva === "Permanente" ? "48 → 41 · 31 → 38" : "85 → 81 · 71 → 75"}
-                                    </span>
-                                </div>
-
-                                <div className="overflow-x-auto pt-2">
-                                    <div
-                                        className="grid gap-3"
-                                        style={{
-                                            gridTemplateColumns: `repeat(${columnasOdontograma}, minmax(84px, 1fr))`,
-                                            minWidth: denticionActiva === "Permanente" ? "760px" : "480px",
-                                        }}
-                                    >
-                                        {piezasInferiores.map((pieza) =>
-                                            renderPiezaCuadro(pieza)
-                                        )}
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
+                        {(vistaDenticion === "Permanente" || vistaDenticion === "Mixta") && (
+                            <>
+                                {renderFilaArcada(
+                                    "Arcada Inferior Permanente (48 – 38)",
+                                    permInf.der,
+                                    permInf.izq,
+                                    cuadranteFiltro === "Todos" || cuadranteFiltro === "Q4",
+                                    cuadranteFiltro === "Todos" || cuadranteFiltro === "Q3",
+                                    vistaDenticion === "Mixta"
+                                )}
+                            </>
+                        )}
                     </div>
 
-                    <div className="glass-card overflow-hidden rounded-3xl">
-                        <div className="border-b border-black/[0.04] px-6 py-5">
-                            <h3 className="text-[18px] font-black text-slate-800">
-                                Leyenda clínica
-                            </h3>
-                        </div>
-
-                        <div className="grid gap-3 p-5 md:grid-cols-2 xl:grid-cols-3">
-                            {ESTADOS_DENTALES.map((item) => (
-                                <div
-                                    key={item.valor}
-                                    className="rounded-2xl border border-slate-200 bg-white p-4"
-                                >
-                                    <div className="flex items-center gap-3">
-                                        <div
-                                            className="h-5 w-5 rounded-md border"
-                                            style={{
-                                                backgroundColor: item.fill,
-                                                borderColor: item.stroke,
-                                            }}
-                                        />
-                                        <p className="text-sm font-black text-slate-800">
-                                            {item.etiqueta}
-                                        </p>
-                                    </div>
-
-                                    <p className="mt-2 text-xs leading-5 text-slate-500">
-                                        {item.descripcion}
-                                    </p>
-                                </div>
-                            ))}
-                        </div>
+                    <div className="mt-5 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3">
+                        <p className="text-[11px] font-medium text-slate-400">
+                            Tip: Volver a hacer clic con la misma herramienta sobre una cara la devuelve a estado Sano.
+                        </p>
+                        <button
+                            type="button"
+                            onClick={limpiarOdontogramaCompleto}
+                            className="inline-flex items-center gap-1.5 rounded-xl bg-slate-100 px-3 py-1.5 text-[11px] font-bold text-slate-600 hover:bg-rose-50 hover:text-rose-700"
+                        >
+                            <RotateCcw className="h-3.5 w-3.5" />
+                            Limpiar todo
+                        </button>
                     </div>
                 </div>
 
-                <aside className="space-y-4 xl:sticky xl:top-4 xl:max-h-[calc(100vh-7rem)] xl:overflow-y-auto xl:pr-1">
-                    <div className="glass-card overflow-hidden rounded-3xl">
-                        <div className="border-b border-black/[0.04] px-6 py-5">
-                            <h3 className="text-[18px] font-black text-slate-800">
-                                Panel clínico
-                            </h3>
-                            <p className="mt-1 text-xs text-slate-500">
-                                Panel fijo y compacto para editar sin perder de vista el odontograma.
-                            </p>
-                        </div>
-
-                        <div className="space-y-3 p-4">
-                            <div className="rounded-2xl bg-slate-50 p-4">
-                                <p className="text-[10px] font-black uppercase tracking-[0.12em] text-slate-400">
-                                    Pieza seleccionada
-                                </p>
-                                <p className="mt-2 text-3xl font-black text-slate-900">
-                                    {piezaActiva?.codigo}
-                                </p>
-                                <p className="mt-1 text-sm font-medium text-slate-500">
-                                    {piezaActiva?.nombre}
-                                </p>
-                                <p className="mt-1 text-xs font-bold text-slate-400">
-                                    {piezaActiva?.cuadrante}
-                                </p>
-                            </div>
-
-                            <div className="rounded-2xl bg-slate-50 p-4">
-                                <p className="text-[10px] font-black uppercase tracking-[0.12em] text-slate-400">
-                                    Cara activa
-                                </p>
-                                <p className="mt-2 text-lg font-black text-slate-900">
-                                    {CARAS_LABELS[caraSeleccionada]}
-                                </p>
-                                <p className="mt-1 text-xs text-slate-500">
-                                    Estado actual:{" "}
-                                    <span className="font-black text-slate-700">
-                                        {piezaActiva?.caras[caraSeleccionada]}
-                                    </span>
-                                </p>
-                            </div>
-
-                            <div className="rounded-2xl bg-slate-50 p-4">
-                                <p className="text-[10px] font-black uppercase tracking-[0.12em] text-slate-400">
-                                    Estado a aplicar
-                                </p>
-
-                                <span
-                                    className={`mt-2 inline-flex rounded-full border px-3 py-1 text-[12px] font-black ${colorEstado(estadoSeleccionado).boton
-                                        }`}
-                                >
-                                    {estadoSeleccionado}
-                                </span>
-
-                                <p className="mt-2 text-xs leading-5 text-slate-500">
-                                    {colorEstado(estadoSeleccionado).descripcion}
-                                </p>
-                            </div>
-
-                            <div>
-                                <label className="mb-2 block text-[12px] font-black text-slate-700">
-                                    Nota clínica de la pieza
-                                </label>
-
-                                <textarea
-                                    value={notaEdicion}
-                                    onChange={(event) => setNotaEdicion(event.target.value)}
-                                    rows={3}
-                                    placeholder="Observaciones de la pieza, hallazgos, plan, indicaciones..."
-                                    className="w-full rounded-2xl border border-slate-200 bg-white px-4 py-3 text-[13px] font-medium outline-none focus:border-teal-400 focus:ring-4 focus:ring-teal-100"
-                                />
-                            </div>
-
-                            <div className="grid gap-2">
-                                <button
-                                    type="button"
-                                    onClick={aplicarEstadoEnCara}
-                                    disabled={guardandoOdontograma || guardando}
-                                    className="flex items-center justify-center gap-2 rounded-xl bg-gradient-to-br from-teal-600 to-cyan-600 px-5 py-3 text-[12px] font-bold text-white shadow-[0_4px_14px_rgba(13,148,136,0.35)] hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-60"
-                                >
-                                    <Save className="h-4 w-4" />
-                                    Aplicar en cara seleccionada
-                                </button>
-
-                                <button
-                                    type="button"
-                                    onClick={aplicarEstadoEnTodaLaPieza}
-                                    disabled={guardandoOdontograma || guardando}
-                                    className="flex items-center justify-center gap-2 rounded-xl bg-slate-900 px-5 py-3 text-[12px] font-bold text-white hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-60"
-                                >
-                                    <CheckCircle2 className="h-4 w-4" />
-                                    Aplicar a toda la pieza
-                                </button>
-
-                                <button
-                                    type="button"
-                                    onClick={limpiarPiezaSeleccionada}
-                                    disabled={guardandoOdontograma}
-                                    className="flex items-center justify-center gap-2 rounded-xl bg-white px-5 py-3 text-[12px] font-bold text-slate-700 shadow-sm hover:bg-slate-50"
-                                >
-                                    <RefreshCcw className="h-4 w-4" />
-                                    Limpiar pieza seleccionada
-                                </button>
-
-                                <button
-                                    type="button"
-                                    onClick={limpiarOdontogramaCompleto}
-                                    disabled={guardandoOdontograma}
-                                    className="flex items-center justify-center gap-2 rounded-xl bg-red-50 px-5 py-3 text-[12px] font-bold text-red-700 hover:bg-red-100"
-                                >
-                                    <RefreshCcw className="h-4 w-4" />
-                                    Restablecer odontograma
-                                </button>
-                            </div>
-                        </div>
+                {/* Panel lateral: Inspector de pieza / Hallazgos / Historial */}
+                <aside className="glass-card flex flex-col rounded-3xl p-4 sm:p-5">
+                    <div className="grid grid-cols-3 gap-1 rounded-xl bg-slate-100 p-1">
+                        <button
+                            type="button"
+                            onClick={() => setTabPanel("pieza")}
+                            className={`rounded-lg py-2 text-xs font-bold transition ${
+                                tabPanel === "pieza" ? "bg-white text-slate-900 shadow-xs" : "text-slate-500"
+                            }`}
+                        >
+                            Pieza #{piezaSeleccionada}
+                        </button>
+                        <button
+                            type="button"
+                            onClick={() => setTabPanel("hallazgos")}
+                            className={`rounded-lg py-2 text-xs font-bold transition ${
+                                tabPanel === "hallazgos" ? "bg-white text-slate-900 shadow-xs" : "text-slate-500"
+                            }`}
+                        >
+                            Hallazgos ({piezasConHallazgos.length})
+                        </button>
+                        <button
+                            type="button"
+                            onClick={() => setTabPanel("historial")}
+                            className={`rounded-lg py-2 text-xs font-bold transition ${
+                                tabPanel === "historial" ? "bg-white text-slate-900 shadow-xs" : "text-slate-500"
+                            }`}
+                        >
+                            Historial
+                        </button>
                     </div>
 
-                    <div className="glass-card overflow-hidden rounded-3xl">
-                        <div className="border-b border-black/[0.04] px-6 py-5">
-                            <div className="flex items-center gap-2">
-                                <ClipboardList className="h-5 w-5 text-teal-700" />
-                                <h3 className="text-[18px] font-black text-slate-800">
-                                    Tratamiento y presupuesto
-                                </h3>
-                            </div>
+                    {tabPanel === "pieza" && piezaActiva && (
+                        <div className="mt-4 space-y-4">
+                            <div className="rounded-2xl bg-slate-50 p-4 text-center">
+                                <div className="flex items-center justify-between gap-2 text-left">
+                                    <div>
+                                        <p className="text-xs font-extrabold text-slate-900">
+                                            Pieza #{piezaActiva.codigo} · {piezaActiva.tipo}
+                                        </p>
+                                        <p className="text-[11px] font-medium text-slate-500">
+                                            {piezaActiva.nombre}
+                                        </p>
+                                    </div>
+                                    <button
+                                        type="button"
+                                        onClick={() => pintarPiezaCompleta(piezaActiva.codigo, "Sano")}
+                                        className="rounded-lg bg-white px-2.5 py-1.5 text-[11px] font-bold text-slate-600 shadow-xs hover:text-rose-700"
+                                        title="Dejar esta pieza sana"
+                                    >
+                                        <Trash2 className="h-3.5 w-3.5" />
+                                    </button>
+                                </div>
 
-                            <p className="mt-1 text-xs text-slate-500">
-                                Generá un tratamiento o presupuesto a partir de la pieza seleccionada.
-                            </p>
-                        </div>
+                                <div className="mt-3">
+                                    <DienteInspectorSVG
+                                        pieza={piezaActiva}
+                                        caraSeleccionada={caraSeleccionada}
+                                        onClickCara={(cara) => manejarClickCara(piezaActiva.codigo, cara)}
+                                    />
+                                </div>
 
-                        <div className="space-y-4 p-5">
-                            <div className="rounded-2xl bg-teal-50 p-4">
-                                <p className="text-[10px] font-black uppercase tracking-[0.12em] text-teal-700">
-                                    Origen clínico
+                                <p className="mt-2 text-[11px] font-semibold text-teal-700">
+                                    Cara activa: {nombreAnatomicoCara(piezaActiva, caraSeleccionada)} (
+                                    {piezaActiva.caras[caraSeleccionada]})
                                 </p>
-
-                                <p className="mt-2 text-sm font-black text-teal-800">
-                                    Pieza {piezaActiva?.codigo} · {CARAS_LABELS[caraSeleccionada]}
-                                </p>
-
-                                <p className="mt-1 text-xs leading-5 text-teal-700">
-                                    Estado dental detectado: {estadoSeleccionado}
-                                </p>
                             </div>
 
-                            <div>
-                                <label className="mb-2 block text-[12px] font-black text-slate-700">
-                                    Procedimiento sugerido
-                                </label>
-
-                                <input
-                                    value={procedimientoNombre}
-                                    onChange={(event) => setProcedimientoNombre(event.target.value)}
-                                    placeholder="Ejemplo: Restauración por caries"
-                                    className="w-full rounded-2xl border border-slate-200 bg-white px-4 py-3 text-[13px] font-medium outline-none focus:border-teal-400 focus:ring-4 focus:ring-teal-100"
-                                />
-                            </div>
-
-                            <div>
-                                <label className="mb-2 block text-[12px] font-black text-slate-700">
-                                    Descripción clínica
-                                </label>
-
-                                <textarea
-                                    value={procedimientoDescripcion}
-                                    onChange={(event) => setProcedimientoDescripcion(event.target.value)}
-                                    rows={4}
-                                    placeholder="Descripción del procedimiento sugerido..."
-                                    className="w-full rounded-2xl border border-slate-200 bg-white px-4 py-3 text-[13px] font-medium outline-none focus:border-teal-400 focus:ring-4 focus:ring-teal-100"
-                                />
-                            </div>
-
-                            <div>
-                                <label className="mb-2 block text-[12px] font-black text-slate-700">
-                                    Costo estimado
-                                </label>
-
-                                <input
-                                    value={procedimientoCosto}
-                                    onChange={(event) => setProcedimientoCosto(event.target.value)}
-                                    type="number"
-                                    placeholder="0"
-                                    className="w-full rounded-2xl border border-slate-200 bg-white px-4 py-3 text-[13px] font-medium outline-none focus:border-teal-400 focus:ring-4 focus:ring-teal-100"
-                                />
-                            </div>
-
-                            <div className="grid gap-3">
-                                <button
-                                    type="button"
-                                    onClick={crearTratamientoDesdePieza}
-                                    disabled={guardando}
-                                    className="flex items-center justify-center gap-2 rounded-xl bg-slate-900 px-5 py-3 text-[12px] font-bold text-white hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-60"
-                                >
-                                    <Plus className="h-4 w-4" />
-                                    {guardando ? "Guardando..." : "Crear tratamiento + presupuesto"}
-                                </button>
-
-                                <button
-                                    type="button"
-                                    onClick={crearPresupuestoDesdePieza}
-                                    disabled={guardando}
-                                    className="flex items-center justify-center gap-2 rounded-xl bg-gradient-to-br from-teal-600 to-cyan-600 px-5 py-3 text-[12px] font-bold text-white shadow-[0_4px_14px_rgba(13,148,136,0.35)] hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-60"
-                                >
-                                    <BadgeDollarSign className="h-4 w-4" />
-                                    {guardando ? "Guardando..." : "Crear presupuesto"}
-                                </button>
-                            </div>
-                        </div>
-                    </div>
-
-                    <div className="glass-card overflow-hidden rounded-3xl">
-                        <div className="border-b border-black/[0.04] px-6 py-5">
-                            <h3 className="text-[18px] font-black text-slate-800">
-                                Resumen de pieza
-                            </h3>
-                        </div>
-
-                        <div className="space-y-3 p-5">
-                            {piezaActiva &&
-                                (Object.keys(CARAS_LABELS) as CaraDental[]).map((cara) => {
-                                    const estado = piezaActiva.caras[cara];
-                                    const color = colorEstado(estado);
-
+                            {/* Resumen de las 5 caras */}
+                            <div className="grid grid-cols-5 gap-1.5 text-center">
+                                {(["sup", "der", "inf", "izq", "centro"] as CaraDental[]).map((cara) => {
+                                    const est = piezaActiva.caras[cara];
+                                    const cfg = MAPA_ESTADOS[est];
                                     return (
                                         <button
-                                            type="button"
                                             key={cara}
-                                            onClick={() => seleccionarCara(piezaActiva.codigo, cara)}
-                                            className="flex w-full items-center justify-between rounded-2xl bg-white p-4 text-left shadow-sm hover:bg-slate-50"
+                                            type="button"
+                                            onClick={() => manejarClickCara(piezaActiva.codigo, cara)}
+                                            className={`rounded-xl border px-1 py-1.5 text-[10px] font-bold ${
+                                                caraSeleccionada === cara
+                                                    ? "border-teal-500 ring-1 ring-teal-300"
+                                                    : "border-slate-200"
+                                            } ${cfg.badgeBg} ${cfg.badgeText}`}
+                                            title={`${nombreAnatomicoCara(piezaActiva, cara)}: ${est}`}
                                         >
-                                            <div className="flex items-center gap-3">
-                                                <div
-                                                    className="h-5 w-5 rounded-md border"
-                                                    style={{
-                                                        backgroundColor: color.fill,
-                                                        borderColor: color.stroke,
-                                                    }}
-                                                />
+                                            <span className="block truncate">
+                                                {nombreAnatomicoCara(piezaActiva, cara).slice(0, 4)}
+                                            </span>
+                                            <span className="mono text-[9px] opacity-80">{cfg.corto}</span>
+                                        </button>
+                                    );
+                                })}
+                            </div>
 
-                                                <div>
-                                                    <p className="text-sm font-black text-slate-800">
-                                                        {CARAS_LABELS[cara]}
-                                                    </p>
-                                                    <p className="text-xs text-slate-500">{estado}</p>
-                                                </div>
-                                            </div>
+                            {/* Nota clínica de la pieza */}
+                            <div>
+                                <label className="mb-1 block text-xs font-bold text-slate-700">
+                                    Nota clínica de la pieza #{piezaActiva.codigo}
+                                </label>
+                                <div className="flex gap-2">
+                                    <input
+                                        type="text"
+                                        value={notaEdicion}
+                                        onChange={(e) => setNotaEdicion(e.target.value)}
+                                        placeholder="Ej: Sensibilidad al frío, caries profunda..."
+                                        className="flex-1 rounded-xl border border-slate-200 px-3 py-2 text-xs font-medium outline-none focus:border-teal-500"
+                                    />
+                                    <button
+                                        type="button"
+                                        onClick={guardarNotaPieza}
+                                        className="rounded-xl bg-slate-900 px-3 py-2 text-xs font-bold text-white hover:bg-slate-800"
+                                    >
+                                        Fijar
+                                    </button>
+                                </div>
+                            </div>
 
-                                            {cara === caraSeleccionada && (
-                                                <span className="rounded-full bg-teal-50 px-2.5 py-1 text-[10px] font-black text-teal-700">
-                                                    Activa
+                            {/* Crear tratamiento y presupuesto desde la pieza */}
+                            <div className="space-y-2.5 rounded-2xl border border-teal-100 bg-teal-50/50 p-3.5">
+                                <p className="flex items-center gap-1.5 text-xs font-extrabold text-teal-900">
+                                    <Sparkles className="h-3.5 w-3.5 text-teal-600" />
+                                    Planificar tratamiento para pieza #{piezaActiva.codigo}
+                                </p>
+                                <input
+                                    type="text"
+                                    value={procedimientoNombre}
+                                    onChange={(e) => setProcedimientoNombre(e.target.value)}
+                                    placeholder="Nombre del tratamiento"
+                                    className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold outline-none focus:border-teal-500"
+                                />
+                                <div className="grid grid-cols-2 gap-2">
+                                    <input
+                                        type="number"
+                                        min="0"
+                                        step="0.01"
+                                        value={procedimientoCosto}
+                                        onChange={(e) => setProcedimientoCosto(e.target.value)}
+                                        placeholder="Costo"
+                                        className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold outline-none focus:border-teal-500"
+                                    />
+                                    <button
+                                        type="button"
+                                        disabled={procesandoAccion}
+                                        onClick={() => void crearTratamientoYPresupuesto()}
+                                        className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-teal-600 px-3 py-2 text-xs font-bold text-white hover:bg-teal-700 disabled:opacity-50"
+                                    >
+                                        <CalendarPlus className="h-3.5 w-3.5" />
+                                        Crear y agendar
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    )}
+
+                    {tabPanel === "hallazgos" && (
+                        <div className="mt-4 flex flex-1 flex-col gap-3">
+                            {piezasConHallazgos.length > 0 && (
+                                <button
+                                    type="button"
+                                    disabled={procesandoAccion}
+                                    onClick={() => void generarPresupuestoTodosHallazgos()}
+                                    className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-teal-600 px-4 py-2.5 text-xs font-bold text-white shadow-xs hover:bg-teal-700 disabled:opacity-50"
+                                >
+                                    <ClipboardList className="h-4 w-4" />
+                                    Presupuestar todos los hallazgos ({piezasConHallazgos.length})
+                                </button>
+                            )}
+
+                            <div className="max-h-[420px] space-y-2 overflow-y-auto pr-1">
+                                {piezasConHallazgos.length === 0 && (
+                                    <p className="rounded-2xl border border-dashed border-slate-200 py-10 text-center text-xs font-semibold text-slate-400">
+                                        Todas las piezas están sanas.
+                                    </p>
+                                )}
+                                {piezasConHallazgos.map((p) => {
+                                    const detalles = (["sup", "der", "inf", "izq", "centro"] as CaraDental[])
+                                        .filter((c) => p.caras[c] !== "Sano")
+                                        .map((c) => `${nombreAnatomicoCara(p, c)}: ${p.caras[c]}`);
+                                    return (
+                                        <button
+                                            key={p.codigo}
+                                            type="button"
+                                            onClick={() => {
+                                                seleccionarPiezaEnPanel(p.codigo);
+                                                setTabPanel("pieza");
+                                            }}
+                                            className="w-full rounded-2xl border border-slate-100 bg-white p-3 text-left hover:border-teal-300 hover:bg-teal-50/40"
+                                        >
+                                            <div className="flex items-center justify-between">
+                                                <span className="mono rounded-lg bg-slate-900 px-2 py-0.5 text-[11px] font-bold text-white">
+                                                    Pieza #{p.codigo}
                                                 </span>
+                                                <span className="text-[11px] font-semibold text-slate-400">
+                                                    {p.tipo}
+                                                </span>
+                                            </div>
+                                            <p className="mt-1.5 text-xs font-semibold text-slate-700">
+                                                {detalles.slice(0, 3).join(" · ")}
+                                                {detalles.length > 3 ? ` (+${detalles.length - 3})` : ""}
+                                            </p>
+                                            {p.nota && (
+                                                <p className="mt-1 text-[11px] italic text-slate-500">
+                                                    “{p.nota}”
+                                                </p>
                                             )}
                                         </button>
                                     );
                                 })}
-
-                            <div className="rounded-2xl border border-blue-100 bg-blue-50 p-4">
-                                <div className="flex items-start gap-3">
-                                    <Info className="mt-0.5 h-5 w-5 shrink-0 text-blue-700" />
-                                    <div>
-                                        <h4 className="text-sm font-black text-blue-800">
-                                            Nota guardada
-                                        </h4>
-                                        <p className="mt-1 text-xs leading-5 text-blue-700">
-                                            {piezaActiva?.nota ||
-                                                "Esta pieza aún no tiene nota clínica."}
-                                        </p>
-                                    </div>
-                                </div>
                             </div>
                         </div>
-                    </div>
+                    )}
 
-                    <div className="glass-card overflow-hidden rounded-3xl">
-                        <div className="border-b border-black/[0.04] px-6 py-5">
-                            <h3 className="text-[18px] font-black text-slate-800">
-                                Historial odontológico
-                            </h3>
-                            <p className="mt-1 text-xs text-slate-500">
-                                Últimos cambios del odontograma.
-                            </p>
-                        </div>
-
-                        <div className="max-h-[620px] overflow-y-auto p-4">
-                            <div className="space-y-3">
-                                {odontograma.historial.slice(0, 24).map((item) => (
+                    {tabPanel === "historial" && (
+                        <div className="mt-4 max-h-[460px] space-y-2 overflow-y-auto pr-1">
+                            {odontograma.historial.length === 0 && (
+                                <div className="rounded-2xl border border-dashed border-slate-200 py-10 text-center">
+                                    <History className="mx-auto h-7 w-7 text-slate-300" />
+                                    <p className="mt-2 text-xs font-semibold text-slate-400">
+                                        Aún no hay movimientos registrados.
+                                    </p>
+                                </div>
+                            )}
+                            {odontograma.historial.slice(0, 40).map((item) => {
+                                const cfg = MAPA_ESTADOS[item.estado] || MAPA_ESTADOS.Sano;
+                                return (
                                     <div
                                         key={item.id}
-                                        className="rounded-2xl border border-slate-100 bg-white p-4 shadow-sm"
+                                        className="rounded-2xl border border-slate-100 bg-white px-3 py-2.5 text-xs"
                                     >
-                                        <div className="flex flex-wrap items-center gap-2">
-                                            <span className="rounded-full bg-slate-100 px-2.5 py-1 text-[10px] font-black text-slate-500">
-                                                Pieza {item.piezaCodigo}
+                                        <div className="flex items-center justify-between gap-2">
+                                            <span className="font-bold text-slate-800">
+                                                Pieza #{item.piezaCodigo} ·{" "}
+                                                {item.cara === "todas" ? "Completa" : item.cara}
                                             </span>
-
                                             <span
-                                                className={`rounded-full border px-2.5 py-1 text-[10px] font-black ${colorEstado(item.estado).boton
-                                                    }`}
+                                                className={`rounded-full border px-2 py-0.5 text-[10px] font-bold ${cfg.badgeBg} ${cfg.badgeText}`}
                                             >
                                                 {item.estado}
                                             </span>
                                         </div>
-
-                                        <p className="mt-3 text-sm font-black text-slate-800">
-                                            {item.cara === "todas"
-                                                ? "Aplicado a toda la pieza"
-                                                : `Cara ${CARAS_LABELS[item.cara]}`}
-                                        </p>
-
-                                        <p className="mt-1 text-xs text-slate-500">
-                                            {fechaLegible(item.fecha)} · {item.hora} ·{" "}
-                                            {item.usuarioNombre}
-                                        </p>
-
-                                        {item.nota && (
-                                            <p className="mt-3 rounded-2xl bg-slate-50 p-3 text-xs leading-5 text-slate-600">
-                                                {item.nota}
-                                            </p>
-                                        )}
-                                    </div>
-                                ))}
-
-                                {odontograma.historial.length === 0 && (
-                                    <div className="rounded-3xl border border-dashed border-slate-300 bg-white/70 p-8 text-center">
-                                        <FileText className="mx-auto h-10 w-10 text-slate-300" />
-                                        <h4 className="mt-3 text-sm font-black text-slate-700">
-                                            Sin historial todavía
-                                        </h4>
-                                        <p className="mt-1 text-xs text-slate-400">
-                                            Cuando edites piezas o caras dentales aparecerá aquí.
+                                        <p className="mt-1 text-[11px] text-slate-400">
+                                            {item.fecha} {item.hora} · {item.usuarioNombre}
                                         </p>
                                     </div>
-                                )}
-                            </div>
+                                );
+                            })}
                         </div>
-                    </div>
+                    )}
                 </aside>
             </section>
 
+            {/* Modal para agendar cita desde el tratamiento creado */}
             {modalCitaAbierto && tratamientoPendienteAgenda && (
-                <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/45 px-4 py-6 backdrop-blur-sm">
-                    <div className="max-h-[92vh] w-full max-w-4xl overflow-hidden rounded-[28px] bg-white shadow-[0_24px_80px_rgba(15,23,42,0.24)]">
-                        <div className="flex items-start justify-between gap-4 border-b border-slate-100 px-6 py-5">
+                <div
+                    className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-xs"
+                    onClick={() => setModalCitaAbierto(false)}
+                >
+                    <div
+                        className="w-full max-w-lg rounded-3xl bg-white p-6 shadow-2xl"
+                        onClick={(e) => e.stopPropagation()}
+                    >
+                        <div className="flex items-start justify-between gap-3 border-b border-slate-100 pb-4">
                             <div>
-                                <p className="text-[11px] font-black uppercase tracking-[0.16em] text-teal-700">
-                                    Tratamiento y presupuesto creados
-                                </p>
-                                <h3 className="mt-1 text-xl font-black text-slate-900">
-                                    ¿Deseás agendar una cita?
+                                <h3 className="text-lg font-extrabold text-slate-900">
+                                    Agendar cita del tratamiento
                                 </h3>
-                                <p className="mt-1 text-sm leading-6 text-slate-500">
-                                    Ya se creó el tratamiento y el presupuesto. Ahora podés
-                                    dejar programada la cita para continuar el flujo clínico.
+                                <p className="mt-0.5 text-xs font-medium text-slate-500">
+                                    {tratamientoPendienteAgenda.nombreTratamiento} · Pieza #
+                                    {tratamientoPendienteAgenda.piezaCodigo} (
+                                    {formatoMoneda(tratamientoPendienteAgenda.total, configuracion.simboloMoneda)})
                                 </p>
                             </div>
-
                             <button
                                 type="button"
-                                onClick={cerrarModalCita}
-                                className="flex h-10 w-10 items-center justify-center rounded-2xl bg-slate-100 text-slate-500 hover:bg-slate-200"
+                                onClick={() => setModalCitaAbierto(false)}
+                                className="rounded-xl bg-slate-100 p-2 text-slate-500 hover:bg-slate-200"
                             >
-                                <X className="h-5 w-5" />
+                                <X className="h-4 w-4" />
                             </button>
                         </div>
 
-                        <form
-                            onSubmit={guardarCitaDesdeTratamiento}
-                            className="max-h-[calc(92vh-92px)] overflow-y-auto p-6"
-                        >
-                            <div className="grid gap-4 lg:grid-cols-[1fr_0.9fr]">
-                                <div className="rounded-3xl border border-teal-100 bg-teal-50 p-5">
-                                    <p className="text-[10px] font-black uppercase tracking-[0.14em] text-teal-700">
-                                        Origen odontograma
-                                    </p>
-
-                                    <h4 className="mt-2 text-lg font-black text-teal-900">
-                                        {tratamientoPendienteAgenda.nombreTratamiento}
-                                    </h4>
-
-                                    <p className="mt-2 text-sm leading-6 text-teal-800">
-                                        Pieza {tratamientoPendienteAgenda.piezaCodigo} ·{" "}
-                                        {CARAS_LABELS[tratamientoPendienteAgenda.cara]} ·{" "}
-                                        {tratamientoPendienteAgenda.estadoDental}
-                                    </p>
-
-                                    <div className="mt-4 grid gap-3 md:grid-cols-3">
-                                        <div className="rounded-2xl bg-white p-4">
-                                            <p className="text-[10px] font-bold text-slate-400">
-                                                Paciente
-                                            </p>
-                                            <p className="mt-1 text-sm font-black text-slate-800">
-                                                {paciente.nombre}
-                                            </p>
-                                        </div>
-
-                                        <div className="rounded-2xl bg-white p-4">
-                                            <p className="text-[10px] font-bold text-slate-400">
-                                                Presupuesto
-                                            </p>
-                                            <p className="mt-1 text-sm font-black text-slate-800">
-                                                {tratamientoPendienteAgenda.presupuestoId}
-                                            </p>
-                                        </div>
-
-                                        <div className="rounded-2xl bg-white p-4">
-                                            <p className="text-[10px] font-bold text-slate-400">
-                                                Monto
-                                            </p>
-                                            <p className="mt-1 text-sm font-black text-teal-800">
-                                                {configuracion.simboloMoneda}{" "}
-                                                {tratamientoPendienteAgenda.total.toLocaleString(
-                                                    "es-NI"
-                                                )}
-                                            </p>
-                                        </div>
-                                    </div>
-                                </div>
-
-                                <div className="rounded-3xl border border-slate-100 bg-slate-50 p-5">
-                                    <div className="flex items-center gap-2">
-                                        <CalendarPlus className="h-5 w-5 text-slate-700" />
-                                        <h4 className="text-sm font-black text-slate-900">
-                                            Datos de la cita
-                                        </h4>
-                                    </div>
-
-                                    <p className="mt-2 text-xs leading-5 text-slate-500">
-                                        La cita se guardará en Agenda Médica como programada.
-                                    </p>
-                                </div>
-                            </div>
-
-                            <div className="mt-5 grid gap-4 md:grid-cols-2">
+                        <form onSubmit={confirmarCitaTratamiento} className="mt-4 space-y-3.5">
+                            <div className="grid gap-3 sm:grid-cols-2">
                                 <div>
-                                    <label className="mb-2 block text-xs font-bold text-slate-600">
-                                        Doctor
-                                    </label>
+                                    <label className="mb-1 block text-xs font-bold text-slate-700">Doctor</label>
                                     <select
                                         value={formularioCita.doctorId}
-                                        onChange={(event) =>
-                                            actualizarFormularioCita(
-                                                "doctorId",
-                                                event.target.value
-                                            )
+                                        onChange={(e) =>
+                                            setFormularioCita((p) => ({ ...p, doctorId: e.target.value }))
                                         }
-                                        className="w-full rounded-2xl border border-slate-200 bg-white px-4 py-3 text-[13px] font-medium outline-none focus:border-teal-400 focus:ring-4 focus:ring-teal-100"
+                                        className="w-full rounded-xl border border-slate-200 px-3 py-2.5 text-xs font-semibold"
                                     >
-                                        <option value="">Doctor por asignar</option>
-                                        {doctoresActivos.map((doctor) => (
-                                            <option key={doctor.id} value={doctor.id}>
-                                                {doctor.nombre} · {doctor.especialidad}
+                                        <option value="">Seleccionar doctor</option>
+                                        {doctores.map((d) => (
+                                            <option key={d.id} value={d.id}>
+                                                {d.nombre}
                                             </option>
                                         ))}
                                     </select>
                                 </div>
-
                                 <div>
-                                    <label className="mb-2 block text-xs font-bold text-slate-600">
-                                        Servicio sugerido
-                                    </label>
+                                    <label className="mb-1 block text-xs font-bold text-slate-700">Servicio</label>
                                     <select
                                         value={formularioCita.servicioId}
-                                        onChange={(event) =>
-                                            cambiarServicioCita(event.target.value)
-                                        }
-                                        className="w-full rounded-2xl border border-slate-200 bg-white px-4 py-3 text-[13px] font-medium outline-none focus:border-teal-400 focus:ring-4 focus:ring-teal-100"
+                                        onChange={(e) => {
+                                            const s = servicios.find((item) => item.id === e.target.value);
+                                            setFormularioCita((p) => ({
+                                                ...p,
+                                                servicioId: e.target.value,
+                                                servicioNombre: s?.nombre || p.servicioNombre,
+                                                costo: s ? String(s.precio) : p.costo,
+                                            }));
+                                        }}
+                                        className="w-full rounded-xl border border-slate-200 px-3 py-2.5 text-xs font-semibold"
                                     >
-                                        <option value="">Usar nombre del tratamiento</option>
-                                        {serviciosActivos.map((servicio) => (
-                                            <option key={servicio.id} value={servicio.id}>
-                                                {servicio.nombre} ·{" "}
-                                                {configuracion.simboloMoneda}{" "}
-                                                {servicio.precio.toLocaleString("es-NI")}
+                                        <option value="">Seleccionar servicio</option>
+                                        {servicios.map((s) => (
+                                            <option key={s.id} value={s.id}>
+                                                {s.nombre}
                                             </option>
                                         ))}
                                     </select>
                                 </div>
-                            </div>
-
-                            <div className="mt-4">
-                                <label className="mb-2 block text-xs font-bold text-slate-600">
-                                    Nombre del servicio / tratamiento en agenda
-                                </label>
-                                <input
-                                    value={formularioCita.servicioNombre}
-                                    onChange={(event) =>
-                                        actualizarFormularioCita(
-                                            "servicioNombre",
-                                            event.target.value
-                                        )
-                                    }
-                                    placeholder="Ejemplo: Restauración por caries"
-                                    className="w-full rounded-2xl border border-slate-200 bg-white px-4 py-3 text-[13px] font-medium outline-none focus:border-teal-400 focus:ring-4 focus:ring-teal-100"
-                                />
-                            </div>
-
-                            <div className="mt-4 grid gap-4 md:grid-cols-3">
                                 <div>
-                                    <label className="mb-2 block text-xs font-bold text-slate-600">
-                                        Fecha
-                                    </label>
+                                    <label className="mb-1 block text-xs font-bold text-slate-700">Fecha</label>
                                     <input
-                                        value={formularioCita.fecha}
-                                        onChange={(event) =>
-                                            actualizarFormularioCita(
-                                                "fecha",
-                                                event.target.value
-                                            )
-                                        }
                                         type="date"
-                                        className="w-full rounded-2xl border border-slate-200 bg-white px-4 py-3 text-[13px] font-medium outline-none focus:border-teal-400 focus:ring-4 focus:ring-teal-100"
+                                        required
+                                        value={formularioCita.fecha}
+                                        onChange={(e) =>
+                                            setFormularioCita((p) => ({ ...p, fecha: e.target.value }))
+                                        }
+                                        className="w-full rounded-xl border border-slate-200 px-3 py-2.5 text-xs font-semibold"
                                     />
                                 </div>
-
                                 <div>
-                                    <label className="mb-2 block text-xs font-bold text-slate-600">
-                                        Hora
-                                    </label>
+                                    <label className="mb-1 block text-xs font-bold text-slate-700">Hora</label>
                                     <input
-                                        value={formularioCita.hora}
-                                        onChange={(event) =>
-                                            actualizarFormularioCita(
-                                                "hora",
-                                                event.target.value
-                                            )
-                                        }
                                         type="time"
-                                        className="w-full rounded-2xl border border-slate-200 bg-white px-4 py-3 text-[13px] font-medium outline-none focus:border-teal-400 focus:ring-4 focus:ring-teal-100"
-                                    />
-                                </div>
-
-                                <div>
-                                    <label className="mb-2 block text-xs font-bold text-slate-600">
-                                        Costo
-                                    </label>
-                                    <input
-                                        value={formularioCita.costo}
-                                        onChange={(event) =>
-                                            actualizarFormularioCita(
-                                                "costo",
-                                                event.target.value
-                                            )
+                                        required
+                                        value={formularioCita.hora}
+                                        onChange={(e) =>
+                                            setFormularioCita((p) => ({ ...p, hora: e.target.value }))
                                         }
-                                        type="number"
-                                        className="w-full rounded-2xl border border-slate-200 bg-white px-4 py-3 text-[13px] font-medium outline-none focus:border-teal-400 focus:ring-4 focus:ring-teal-100"
+                                        className="w-full rounded-xl border border-slate-200 px-3 py-2.5 text-xs font-semibold"
                                     />
                                 </div>
                             </div>
 
-                            <div className="mt-4">
-                                <label className="mb-2 block text-xs font-bold text-slate-600">
-                                    Observaciones de la cita
+                            <div>
+                                <label className="mb-1 block text-xs font-bold text-slate-700">
+                                    Observaciones
                                 </label>
                                 <textarea
+                                    rows={2}
                                     value={formularioCita.observaciones}
-                                    onChange={(event) =>
-                                        actualizarFormularioCita(
-                                            "observaciones",
-                                            event.target.value
-                                        )
+                                    onChange={(e) =>
+                                        setFormularioCita((p) => ({ ...p, observaciones: e.target.value }))
                                     }
-                                    rows={4}
-                                    className="w-full rounded-2xl border border-slate-200 bg-white px-4 py-3 text-[13px] font-medium outline-none focus:border-teal-400 focus:ring-4 focus:ring-teal-100"
+                                    className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs font-medium"
                                 />
                             </div>
 
-                            <div className="sticky bottom-0 -mx-6 mt-6 flex flex-col gap-2 border-t border-slate-100 bg-white/95 px-6 py-4 backdrop-blur md:flex-row md:justify-end">
+                            <div className="flex justify-end gap-2 pt-2">
                                 <button
                                     type="button"
-                                    onClick={cerrarModalCita}
-                                    className="rounded-xl bg-slate-100 px-5 py-3 text-[12px] font-bold text-slate-600 hover:bg-slate-200"
+                                    onClick={() => setModalCitaAbierto(false)}
+                                    className="rounded-xl bg-slate-100 px-4 py-2.5 text-xs font-bold text-slate-600"
                                 >
                                     Omitir por ahora
                                 </button>
-
                                 <button
                                     type="submit"
-                                    className="flex items-center justify-center gap-2 rounded-xl bg-slate-900 px-5 py-3 text-[12px] font-bold text-white hover:bg-slate-800"
+                                    disabled={procesandoAccion}
+                                    className="rounded-xl bg-teal-600 px-5 py-2.5 text-xs font-bold text-white hover:bg-teal-700 disabled:opacity-50"
                                 >
-                                    <CalendarPlus className="h-4 w-4" />
-                                    Crear cita
+                                    {procesandoAccion ? "Agendando..." : "Confirmar cita"}
                                 </button>
                             </div>
                         </form>
                     </div>
                 </div>
             )}
-
         </AppShell>
     );
 }
