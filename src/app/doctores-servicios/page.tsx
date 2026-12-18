@@ -10,6 +10,7 @@ import {
     Clock,
     Edit3,
     Mail,
+    Package,
     Phone,
     Plus,
     RefreshCcw,
@@ -35,6 +36,16 @@ import {
     type EstadoRegistroClinico,
     type ServicioSupabase,
 } from "@/lib/supabase/doctoresServicios";
+import {
+    eliminarServicioInsumoSupabase,
+    guardarServicioInsumoSupabase,
+    listarServicioInsumosSupabase,
+    type ServicioInsumoSupabase,
+} from "@/lib/supabase/servicioInsumos";
+import {
+    listarProductosInventarioSupabase,
+    type ProductoInventarioSupabase,
+} from "@/lib/supabase/inventario";
 
 type UsuarioSistema = {
     usuario: string;
@@ -187,6 +198,11 @@ export default function DoctoresServiciosPage() {
 
     const [doctores, setDoctores] = useState<Doctor[]>([]);
     const [servicios, setServicios] = useState<Servicio[]>([]);
+    const [insumosServicios, setInsumosServicios] = useState<ServicioInsumoSupabase[]>([]);
+    const [productosInventario, setProductosInventario] = useState<ProductoInventarioSupabase[]>([]);
+    const [servicioInsumosActivo, setServicioInsumosActivo] = useState<Servicio | null>(null);
+    const [productoInsumoId, setProductoInsumoId] = useState("");
+    const [cantidadInsumo, setCantidadInsumo] = useState("1");
 
     const [formularioDoctor, setFormularioDoctor] =
         useState<FormularioDoctor>(formularioDoctorVacio);
@@ -222,13 +238,18 @@ export default function DoctoresServiciosPage() {
                 usuarioGuardado ? (JSON.parse(usuarioGuardado) as UsuarioSistema) : null
             );
 
-            const [doctoresSupabase, serviciosSupabase] = await Promise.all([
-                listarDoctoresSupabase(),
-                listarServiciosSupabase(),
-            ]);
+            const [doctoresSupabase, serviciosSupabase, insumosSupabase, productosSupabase] =
+                await Promise.all([
+                    listarDoctoresSupabase(),
+                    listarServiciosSupabase(),
+                    listarServicioInsumosSupabase().catch(() => []),
+                    listarProductosInventarioSupabase().catch(() => []),
+                ]);
 
             setDoctores(doctoresSupabase.map(convertirDoctor));
             setServicios(serviciosSupabase.map(convertirServicio));
+            setInsumosServicios(insumosSupabase);
+            setProductosInventario(productosSupabase.filter((p) => p.estado === "Activo"));
         } catch (error) {
             const mensaje =
                 error instanceof Error
@@ -1095,6 +1116,26 @@ export default function DoctoresServiciosPage() {
                                             <div className="mt-4 flex flex-wrap gap-2">
                                                 <button
                                                     type="button"
+                                                    onClick={() => {
+                                                        setServicioInsumosActivo(servicio);
+                                                        setProductoInsumoId("");
+                                                        setCantidadInsumo("1");
+                                                    }}
+                                                    disabled={!puedeEditar || guardando}
+                                                    className="flex items-center gap-1.5 rounded-xl bg-indigo-50 px-3 py-2 text-[11px] font-bold text-indigo-700 hover:bg-indigo-100 disabled:cursor-not-allowed disabled:opacity-50"
+                                                >
+                                                    <Package className="h-3.5 w-3.5" />
+                                                    Insumos (
+                                                    {
+                                                        insumosServicios.filter(
+                                                            (item) => item.servicio_id === servicio.id
+                                                        ).length
+                                                    }
+                                                    )
+                                                </button>
+
+                                                <button
+                                                    type="button"
                                                     onClick={() => editarServicio(servicio)}
                                                     disabled={!puedeEditar || guardando}
                                                     className="flex items-center gap-1.5 rounded-xl bg-white px-3 py-2 text-[11px] font-bold text-slate-700 shadow-sm hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
@@ -1476,6 +1517,151 @@ export default function DoctoresServiciosPage() {
                                 </button>
                             </div>
                         </form>
+                    </div>
+                </div>
+            )}
+
+            {servicioInsumosActivo && (
+                <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 px-4 py-6 backdrop-blur-sm">
+                    <div className="max-h-[90vh] w-full max-w-xl overflow-y-auto rounded-[28px] bg-white p-6 shadow-2xl">
+                        <div className="flex items-start justify-between gap-4 border-b border-slate-100 pb-4">
+                            <div>
+                                <h3 className="text-lg font-black text-slate-900">
+                                    Insumos automáticos · {servicioInsumosActivo.nombre}
+                                </h3>
+                                <p className="mt-1 text-xs font-semibold text-slate-500">
+                                    Al marcar una cita con este servicio como Atendida, estos insumos se descuentan automáticamente del inventario.
+                                </p>
+                            </div>
+                            <button
+                                type="button"
+                                onClick={() => setServicioInsumosActivo(null)}
+                                className="flex h-9 w-9 items-center justify-center rounded-xl bg-slate-100 text-slate-500 hover:bg-slate-200"
+                            >
+                                <X className="h-4 w-4" />
+                            </button>
+                        </div>
+
+                        <form
+                            onSubmit={async (event) => {
+                                event.preventDefault();
+                                if (!productoInsumoId) {
+                                    alert("Seleccioná un producto del inventario.");
+                                    return;
+                                }
+                                setGuardando(true);
+                                try {
+                                    await guardarServicioInsumoSupabase({
+                                        servicio_id: servicioInsumosActivo.id,
+                                        producto_id: productoInsumoId,
+                                        cantidad: Number(cantidadInsumo || 1),
+                                    });
+                                    setProductoInsumoId("");
+                                    setCantidadInsumo("1");
+                                    const actualizados = await listarServicioInsumosSupabase();
+                                    setInsumosServicios(actualizados);
+                                } catch (err) {
+                                    alert(
+                                        err instanceof Error
+                                            ? err.message
+                                            : "No se pudo asociar el insumo."
+                                    );
+                                } finally {
+                                    setGuardando(false);
+                                }
+                            }}
+                            className="mt-4 grid gap-3 sm:grid-cols-[1fr_100px_auto]"
+                        >
+                            <select
+                                value={productoInsumoId}
+                                onChange={(e) => setProductoInsumoId(e.target.value)}
+                                className="rounded-xl border border-slate-200 px-3 py-2.5 text-xs font-semibold text-slate-800 outline-none focus:border-teal-500"
+                            >
+                                <option value="">Seleccionar producto de inventario...</option>
+                                {productosInventario.map((prod) => (
+                                    <option key={prod.id} value={prod.id}>
+                                        {prod.nombre} (Stock: {prod.stock} {prod.unidad})
+                                    </option>
+                                ))}
+                            </select>
+
+                            <input
+                                type="number"
+                                min="0.01"
+                                step="0.01"
+                                value={cantidadInsumo}
+                                onChange={(e) => setCantidadInsumo(e.target.value)}
+                                placeholder="Cant."
+                                className="rounded-xl border border-slate-200 px-3 py-2.5 text-xs font-semibold text-slate-800 outline-none focus:border-teal-500"
+                            />
+
+                            <button
+                                type="submit"
+                                disabled={guardando}
+                                className="rounded-xl bg-indigo-600 px-4 py-2.5 text-xs font-bold text-white hover:bg-indigo-700 disabled:opacity-50"
+                            >
+                                Vincular
+                            </button>
+                        </form>
+
+                        <div className="mt-4 space-y-2">
+                            {insumosServicios
+                                .filter((item) => item.servicio_id === servicioInsumosActivo.id)
+                                .map((item) => {
+                                    const prod = productosInventario.find(
+                                        (p) => p.id === item.producto_id
+                                    );
+                                    return (
+                                        <div
+                                            key={item.id}
+                                            className="flex items-center justify-between rounded-2xl border border-slate-100 bg-slate-50 px-4 py-3 text-xs"
+                                        >
+                                            <div>
+                                                <p className="font-black text-slate-800">
+                                                    {prod?.nombre || "Producto de inventario"}
+                                                </p>
+                                                <p className="text-[11px] font-semibold text-slate-500">
+                                                    Descuento por cita: <strong>{item.cantidad}</strong>{" "}
+                                                    {prod?.unidad || "unidad(es)"}
+                                                    {prod ? ` · Stock actual: ${prod.stock}` : ""}
+                                                </p>
+                                            </div>
+                                            <button
+                                                type="button"
+                                                disabled={guardando}
+                                                onClick={async () => {
+                                                    setGuardando(true);
+                                                    try {
+                                                        await eliminarServicioInsumoSupabase(item.id);
+                                                        setInsumosServicios(
+                                                            await listarServicioInsumosSupabase()
+                                                        );
+                                                    } catch (err) {
+                                                        alert(
+                                                            err instanceof Error
+                                                                ? err.message
+                                                                : "No se pudo quitar el insumo."
+                                                        );
+                                                    } finally {
+                                                        setGuardando(false);
+                                                    }
+                                                }}
+                                                className="rounded-xl bg-rose-50 px-3 py-1.5 text-[11px] font-bold text-rose-700 hover:bg-rose-100"
+                                            >
+                                                Quitar
+                                            </button>
+                                        </div>
+                                    );
+                                })}
+
+                            {insumosServicios.filter(
+                                (item) => item.servicio_id === servicioInsumosActivo.id
+                            ).length === 0 && (
+                                <p className="rounded-2xl border border-dashed border-slate-200 py-6 text-center text-xs font-semibold text-slate-400">
+                                    Este servicio no tiene insumos vinculados todavía.
+                                </p>
+                            )}
+                        </div>
                     </div>
                 </div>
             )}

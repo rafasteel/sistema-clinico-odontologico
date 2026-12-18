@@ -37,6 +37,10 @@ import {
     type SesionAdministracionSupabase,
     type UsuarioAdministracionSupabase,
 } from "@/lib/supabase/administracionUsuarios";
+import {
+    obtenerUsoPlanClinicaSupabase,
+    type UsoPlanClinica,
+} from "@/lib/supabase/planLimites";
 
 type FormularioUsuario = {
     usuario: string;
@@ -113,6 +117,7 @@ function usuarioAFormulario(usuario: UsuarioAdministracionSupabase): FormularioU
 export default function AdministracionPage() {
     const [sesion, setSesion] = useState<SesionAdministracionSupabase | null>(null);
     const [usuarios, setUsuarios] = useState<UsuarioAdministracionSupabase[]>([]);
+    const [usoPlan, setUsoPlan] = useState<UsoPlanClinica | null>(null);
     const [formulario, setFormulario] = useState<FormularioUsuario>(formularioVacio);
     const [usuarioEditandoId, setUsuarioEditandoId] = useState<string | null>(null);
     const [busqueda, setBusqueda] = useState("");
@@ -128,13 +133,15 @@ export default function AdministracionPage() {
         setError("");
 
         try {
-            const [sesionActual, usuariosSupabase] = await Promise.all([
+            const [sesionActual, usuariosSupabase, usoPlanActual] = await Promise.all([
                 obtenerSesionAdministracionSupabase(),
                 listarUsuariosAdministracionSupabase(),
+                obtenerUsoPlanClinicaSupabase().catch(() => null),
             ]);
 
             setSesion(sesionActual);
             setUsuarios(usuariosSupabase);
+            setUsoPlan(usoPlanActual);
         } catch (errorActual) {
             const mensaje = errorActual instanceof Error ? errorActual.message : "No se pudieron cargar los usuarios desde Supabase.";
             setError(mensaje);
@@ -405,6 +412,83 @@ export default function AdministracionPage() {
                     <p className="mt-1 text-[12px] font-semibold text-slate-500">Accesos bloqueados</p>
                 </div>
             </section>
+
+            {usoPlan && (
+                <section className="glass-card mt-4 rounded-2xl p-5">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                            <p className="text-[11px] font-black uppercase tracking-[0.14em] text-teal-700">
+                                Plan contratado: {usoPlan.plan}
+                                {usoPlan.limites.personalizado ? " (Límites personalizados)" : ""}
+                            </p>
+                            <p className="mt-0.5 text-xs font-semibold text-slate-500">
+                                Consumo actual frente a los cupos automáticos activos en el servidor.
+                            </p>
+                        </div>
+                    </div>
+
+                    <div className="mt-4 grid gap-4 md:grid-cols-3">
+                        {[
+                            {
+                                label: "Usuarios activos",
+                                usado: usoPlan.uso.usuarios,
+                                limite: usoPlan.limites.usuarios,
+                                texto: `${usoPlan.uso.usuarios} / ${usoPlan.limites.usuarios}`,
+                            },
+                            {
+                                label: "Doctores activos",
+                                usado: usoPlan.uso.doctores,
+                                limite: usoPlan.limites.doctores,
+                                texto: `${usoPlan.uso.doctores} / ${usoPlan.limites.doctores}`,
+                            },
+                            {
+                                label: "Almacenamiento clínico",
+                                usado:
+                                    usoPlan.uso.storageMb ??
+                                    Math.round(((usoPlan.uso.storageBytes || 0) / 1048576) * 100) /
+                                        100,
+                                limite: usoPlan.limites.storageMb,
+                                texto: `${(
+                                    usoPlan.uso.storageMb ??
+                                    Math.round(((usoPlan.uso.storageBytes || 0) / 1048576) * 100) /
+                                        100
+                                ).toLocaleString("es-NI")} / ${usoPlan.limites.storageMb.toLocaleString("es-NI")} MB`,
+                            },
+                        ].map((item) => {
+                            const pct = Math.min(
+                                100,
+                                item.limite > 0 ? Math.round((item.usado / item.limite) * 100) : 0
+                            );
+                            const colorBarra =
+                                pct >= 100
+                                    ? "bg-rose-500"
+                                    : pct >= 80
+                                    ? "bg-amber-500"
+                                    : "bg-teal-600";
+                            return (
+                                <div
+                                    key={item.label}
+                                    className="rounded-2xl border border-slate-100 bg-slate-50/70 p-4"
+                                >
+                                    <div className="flex items-center justify-between text-xs font-bold text-slate-700">
+                                        <span>{item.label}</span>
+                                        <span className="font-black text-slate-900">{item.texto}</span>
+                                    </div>
+                                    <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-slate-200">
+                                        <div
+                                            className={`h-full rounded-full transition-all ${colorBarra}`}
+                                            style={{ width: `${pct}%` }}
+                                        />
+                                    </div>
+                                    <p className="mt-1.5 text-[10px] font-semibold text-slate-400">
+                                        {pct}% utilizado
+                                    </p>
+                                </div>
+                            );
+                        })}
+                    </div>
+                </section>
+            )}
 
             <section className="mt-4 grid gap-4 xl:grid-cols-[0.9fr_1.1fr]">
                 <div className="space-y-4">

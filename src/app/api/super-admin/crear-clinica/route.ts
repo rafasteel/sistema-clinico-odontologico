@@ -17,6 +17,9 @@ type CrearClinicaPayload = {
     monedaSuscripcion?: string;
     fechaVencimiento?: string;
     diasGracia?: number;
+    limiteUsuarios?: number | string | null;
+    limiteDoctores?: number | string | null;
+    limiteStorageMb?: number | string | null;
     cargarPlantillaServicios?: boolean;
     adminNombre: string;
     adminUsuario?: string;
@@ -139,6 +142,9 @@ export async function POST(request: NextRequest) {
             monedaSuscripcion: (texto(payload.monedaSuscripcion) || "USD").toUpperCase(),
             fechaVencimiento: fechaVencimientoInicial(payload.fechaVencimiento),
             diasGracia: Math.max(0, Math.round(numero(payload.diasGracia, 7))),
+            limiteUsuarios: texto(payload.limiteUsuarios) || null,
+            limiteDoctores: texto(payload.limiteDoctores) || null,
+            limiteStorageMb: texto(payload.limiteStorageMb) || null,
             cargarPlantillaServicios: payload.cargarPlantillaServicios !== false,
             adminAuthUserId: authCreado.user.id,
             adminNombre,

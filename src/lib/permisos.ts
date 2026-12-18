@@ -7,7 +7,7 @@ const todos: readonly RolSistema[] = [...clinicos, "CAJA"];
 export const rutasPorRol: Record<string, readonly RolSistema[]> = {
     "/inicio": todos, "/dashboard": todos, "/busqueda": todos, "/notificaciones": todos,
     "/agenda": clinicos, "/calendario": clinicos, "/pacientes": clinicos,
-    "/presupuestos": clinicos, "/doctores-servicios": clinicos,
+    "/presupuestos": clinicos, "/doctores-servicios": clinicos, "/laboratorio": clinicos,
     "/caja": cobros, "/cuentas-cobrar": cobros, "/reporte-creditos": cobros,
     "/abonos": cobros, "/recibos": todos, "/estado-cuenta": clinicos,
     "/notas": clinicos, "/expediente": clinicos,

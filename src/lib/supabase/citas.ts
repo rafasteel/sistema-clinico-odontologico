@@ -21,6 +21,8 @@ export type CitaSupabase = {
     paciente_id: string | null;
     doctor_id: string | null;
     servicio_id: string | null;
+    sillon_id?: string | null;
+    insumos_descontados_en?: string | null;
 
     paciente_nombre: string;
     doctor_nombre: string;
@@ -53,6 +55,7 @@ export type FormularioCitaSupabase = {
     paciente_id?: string | null;
     doctor_id?: string | null;
     servicio_id?: string | null;
+    sillon_id?: string | null;
 
     paciente_nombre: string;
     doctor_nombre: string;

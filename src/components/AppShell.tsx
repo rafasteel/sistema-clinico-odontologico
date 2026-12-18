@@ -12,6 +12,7 @@ import {
     Calendar,
     CreditCard,
     FileSearch,
+    FlaskConical,
     Gauge,
     Home,
     KeyRound,
@@ -125,6 +126,12 @@ const modulos: ModuloSistema[] = [
         nombre: "Doctores y Servicios",
         href: "/doctores-servicios",
         icono: Stethoscope,
+        grupo: "Clínica",
+    },
+    {
+        nombre: "Laboratorio Dental",
+        href: "/laboratorio",
+        icono: FlaskConical,
         grupo: "Clínica",
     },
     {

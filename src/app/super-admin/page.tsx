@@ -27,6 +27,10 @@ import {
 } from "lucide-react";
 import { crearClienteSupabase } from "@/lib/supabase/client";
 import { obtenerPerfilActual, type PerfilUsuarioSupabase } from "@/lib/supabase/perfil";
+import {
+    obtenerUsoPlanesTodasClinicasSupabase,
+    type UsoPlanClinica,
+} from "@/lib/supabase/planLimites";
 
 type EstadoClinica =
     | "Activa"
@@ -46,6 +50,9 @@ type Clinica = {
     plan: string;
     fecha_inicio: string | null;
     fecha_vencimiento: string | null;
+    limite_usuarios?: number | null;
+    limite_doctores?: number | null;
+    limite_storage_mb?: number | null;
     creada_en: string;
 };
 
@@ -95,6 +102,9 @@ type FormularioClinica = {
     monedaSuscripcion: string;
     fechaVencimiento: string;
     diasGracia: string;
+    limiteUsuarios: string;
+    limiteDoctores: string;
+    limiteStorageMb: string;
     adminNombre: string;
     adminUsuario: string;
     adminCorreo: string;
@@ -126,6 +136,9 @@ const formularioClinicaInicial: FormularioClinica = {
     monedaSuscripcion: "USD",
     fechaVencimiento: "",
     diasGracia: "7",
+    limiteUsuarios: "",
+    limiteDoctores: "",
+    limiteStorageMb: "",
     adminNombre: "",
     adminUsuario: "",
     adminCorreo: "",
@@ -173,6 +186,7 @@ export default function SuperAdminPage() {
     const [suscripciones, setSuscripciones] = useState<Suscripcion[]>([]);
     const [pagos, setPagos] = useState<PagoSuscripcion[]>([]);
     const [usuarios, setUsuarios] = useState<UsuarioPerfil[]>([]);
+    const [usosPlanes, setUsosPlanes] = useState<UsoPlanClinica[]>([]);
 
     const [cargando, setCargando] = useState(true);
     const [error, setError] = useState("");
@@ -194,6 +208,12 @@ export default function SuperAdminPage() {
     const pagoEnCurso = useRef(false);
     const [formularioPago, setFormularioPago] =
         useState<FormularioPago>(formularioPagoInicial);
+
+    const mapaUsoPlanes = useMemo(() => {
+        const mapa = new Map<string, UsoPlanClinica>();
+        usosPlanes.forEach((u) => mapa.set(u.clinicaId, u));
+        return mapa;
+    }, [usosPlanes]);
 
     const mapaSuscripciones = useMemo(() => {
         const mapa = new Map<string, Suscripcion>();
@@ -231,6 +251,7 @@ export default function SuperAdminPage() {
                 respuestaSuscripciones,
                 respuestaPagos,
                 respuestaUsuarios,
+                usosPlanesActuales,
             ] = await Promise.all([
                 supabase
                     .from("clinicas")
@@ -249,6 +270,7 @@ export default function SuperAdminPage() {
                     .from("usuarios_perfiles")
                     .select("*")
                     .order("creado_en", { ascending: false }),
+                obtenerUsoPlanesTodasClinicasSupabase().catch(() => []),
             ]);
 
             if (respuestaClinicas.error) throw respuestaClinicas.error;
@@ -260,6 +282,7 @@ export default function SuperAdminPage() {
             setSuscripciones((respuestaSuscripciones.data || []) as Suscripcion[]);
             setPagos((respuestaPagos.data || []) as PagoSuscripcion[]);
             setUsuarios((respuestaUsuarios.data || []) as UsuarioPerfil[]);
+            setUsosPlanes(usosPlanesActuales);
         } catch (errorActual) {
             const mensajeError =
                 errorActual instanceof Error
@@ -327,6 +350,9 @@ export default function SuperAdminPage() {
                 suscripcion?.fecha_vencimiento ||
                 fechaEn30Dias(),
             diasGracia: "7",
+            limiteUsuarios: clinica.limite_usuarios ? String(clinica.limite_usuarios) : "",
+            limiteDoctores: clinica.limite_doctores ? String(clinica.limite_doctores) : "",
+            limiteStorageMb: clinica.limite_storage_mb ? String(clinica.limite_storage_mb) : "",
             adminNombre: "",
             adminUsuario: "",
             adminCorreo: "",
@@ -455,6 +481,9 @@ export default function SuperAdminPage() {
                     monedaSuscripcion: formularioClinica.monedaSuscripcion,
                     fechaVencimiento: formularioClinica.fechaVencimiento,
                     diasGracia: Number(formularioClinica.diasGracia || 7),
+                    limiteUsuarios: formularioClinica.limiteUsuarios.trim() || null,
+                    limiteDoctores: formularioClinica.limiteDoctores.trim() || null,
+                    limiteStorageMb: formularioClinica.limiteStorageMb.trim() || null,
                 }),
             });
 
@@ -845,6 +874,19 @@ Para confirmar escribí: ELIMINAR`
                                                             )
                                                             : "Sin suscripción"}
                                                     </p>
+                                                    {mapaUsoPlanes.get(clinica.id) && (
+                                                        <p className="mt-1 text-[10px] font-bold text-teal-700">
+                                                            Usr {mapaUsoPlanes.get(clinica.id)!.uso.usuarios}/
+                                                            {mapaUsoPlanes.get(clinica.id)!.limites.usuarios} · Dr{" "}
+                                                            {mapaUsoPlanes.get(clinica.id)!.uso.doctores}/
+                                                            {mapaUsoPlanes.get(clinica.id)!.limites.doctores} ·{" "}
+                                                            {Math.round(
+                                                                (mapaUsoPlanes.get(clinica.id)!.uso.storageBytes || 0) /
+                                                                    1048576
+                                                            )}
+                                                            /{mapaUsoPlanes.get(clinica.id)!.limites.storageMb} MB
+                                                        </p>
+                                                    )}
                                                 </td>
 
                                                 <td className="px-5 py-4 text-sm font-bold text-slate-600">
@@ -1241,6 +1283,54 @@ Para confirmar escribí: ELIMINAR`
                                                         type="number"
                                                         min="0"
                                                         className="w-full rounded-2xl border border-teal-100 bg-white px-4 py-3 text-sm outline-none focus:border-teal-400 focus:ring-4 focus:ring-teal-100"
+                                                    />
+                                                </div>
+                                            </div>
+
+                                            <div className="grid gap-3 border-t border-teal-100 pt-3 md:grid-cols-3">
+                                                <div>
+                                                    <label className="mb-1 block text-[11px] font-bold text-teal-800">
+                                                        Máx. usuarios (auto)
+                                                    </label>
+                                                    <input
+                                                        type="number"
+                                                        min="1"
+                                                        value={formularioClinica.limiteUsuarios}
+                                                        onChange={(event) =>
+                                                            actualizarFormularioClinica("limiteUsuarios", event.target.value)
+                                                        }
+                                                        placeholder="Según plan"
+                                                        className="w-full rounded-xl border border-teal-100 bg-white px-3 py-2 text-xs outline-none focus:border-teal-400"
+                                                    />
+                                                </div>
+                                                <div>
+                                                    <label className="mb-1 block text-[11px] font-bold text-teal-800">
+                                                        Máx. doctores (auto)
+                                                    </label>
+                                                    <input
+                                                        type="number"
+                                                        min="1"
+                                                        value={formularioClinica.limiteDoctores}
+                                                        onChange={(event) =>
+                                                            actualizarFormularioClinica("limiteDoctores", event.target.value)
+                                                        }
+                                                        placeholder="Según plan"
+                                                        className="w-full rounded-xl border border-teal-100 bg-white px-3 py-2 text-xs outline-none focus:border-teal-400"
+                                                    />
+                                                </div>
+                                                <div>
+                                                    <label className="mb-1 block text-[11px] font-bold text-teal-800">
+                                                        Storage MB (auto)
+                                                    </label>
+                                                    <input
+                                                        type="number"
+                                                        min="1"
+                                                        value={formularioClinica.limiteStorageMb}
+                                                        onChange={(event) =>
+                                                            actualizarFormularioClinica("limiteStorageMb", event.target.value)
+                                                        }
+                                                        placeholder="Según plan"
+                                                        className="w-full rounded-xl border border-teal-100 bg-white px-3 py-2 text-xs outline-none focus:border-teal-400"
                                                     />
                                                 </div>
                                             </div>

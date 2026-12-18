@@ -5,7 +5,9 @@ import Link from "next/link";
 import { FormEvent, useMemo, useState } from "react";
 import {
     Activity,
+    Armchair,
     BadgeDollarSign,
+    Ban,
     Calendar,
     CalendarCheck,
     CalendarClock,
@@ -22,6 +24,7 @@ import {
     Stethoscope,
     Trash2,
     UserRound,
+    X,
     XCircle,
 } from "lucide-react";
 import { usePerfilSistema } from "@/components/AccesoSistema";
@@ -52,6 +55,16 @@ import {
     type CitaSupabase,
     type EstadoCitaSupabase,
 } from "@/lib/supabase/citas";
+import {
+    cambiarEstadoSillonClinicaSupabase,
+    cancelarBloqueoAgendaSupabase,
+    crearBloqueoAgendaSupabase,
+    crearSillonClinicaSupabase,
+    listarBloqueosAgendaSupabase,
+    listarSillonesClinicaSupabase,
+    type BloqueoAgendaSupabase,
+    type SillonClinicaSupabase,
+} from "@/lib/supabase/sillonesBloqueos";
 
 type Paciente = {
     id: string;
@@ -112,12 +125,15 @@ type Cita = {
     confirmacionToken?: string | null;
     confirmadaEn?: string | null;
     recordatorioEnviadoEn?: string | null;
+    sillonId?: string | null;
+    insumosDescontadosEn?: string | null;
 };
 
 type FormularioCita = {
     pacienteId: string;
     doctorId: string;
     servicioId: string;
+    sillonId: string;
     fecha: string;
     hora: string;
     recurrencia: string;
@@ -129,6 +145,7 @@ const formularioVacio: FormularioCita = {
     pacienteId: "",
     doctorId: "",
     servicioId: "",
+    sillonId: "",
     fecha: "",
     hora: "",
     recurrencia: "No repetir",
@@ -299,6 +316,8 @@ function convertirCita(cita: CitaSupabase): Cita {
         confirmacionToken: cita.confirmacion_token,
         confirmadaEn: cita.confirmada_en,
         recordatorioEnviadoEn: cita.recordatorio_enviado_en,
+        sillonId: cita.sillon_id || null,
+        insumosDescontadosEn: cita.insumos_descontados_en || null,
     };
 }
 
@@ -342,6 +361,22 @@ export default function AgendaPage() {
     const [doctores, setDoctores] = useState<Doctor[]>([]);
     const [servicios, setServicios] = useState<Servicio[]>([]);
     const [citas, setCitas] = useState<Cita[]>([]);
+    const [sillones, setSillones] = useState<SillonClinicaSupabase[]>([]);
+    const [bloqueos, setBloqueos] = useState<BloqueoAgendaSupabase[]>([]);
+    const [sillonFiltro, setSillonFiltro] = useState<string>("Todos");
+
+    const [modalSillonesAbierto, setModalSillonesAbierto] = useState(false);
+    const [nuevoSillonNombre, setNuevoSillonNombre] = useState("");
+    const [nuevoSillonUbicacion, setNuevoSillonUbicacion] = useState("");
+    const [nuevoSillonColor, setNuevoSillonColor] = useState("#0d9488");
+
+    const [modalBloqueosAbierto, setModalBloqueosAbierto] = useState(false);
+    const [bloqueoFecha, setBloqueoFecha] = useState(fechaHoyLocal());
+    const [bloqueoHoraInicio, setBloqueoHoraInicio] = useState("12:00");
+    const [bloqueoHoraFin, setBloqueoHoraFin] = useState("13:00");
+    const [bloqueoDoctorId, setBloqueoDoctorId] = useState("");
+    const [bloqueoSillonId, setBloqueoSillonId] = useState("");
+    const [bloqueoMotivo, setBloqueoMotivo] = useState("");
 
     const [formulario, setFormulario] = useState<FormularioCita>({
         ...formularioVacio,
@@ -377,11 +412,15 @@ export default function AgendaPage() {
                 doctoresSupabase,
                 serviciosSupabase,
                 citasSupabase,
+                sillonesSupabase,
+                bloqueosSupabase,
             ] = await Promise.all([
                 listarPacientesSupabase(),
                 listarDoctoresSupabase(),
                 listarServiciosSupabase(),
                 listarCitasSupabase(),
+                listarSillonesClinicaSupabase().catch(() => []),
+                listarBloqueosAgendaSupabase().catch(() => []),
             ]);
 
             const pacientesConvertidos = pacientesSupabase.map(convertirPaciente);
@@ -395,6 +434,8 @@ export default function AgendaPage() {
             setDoctores(doctoresConvertidos);
             setServicios(serviciosConvertidos);
             setCitas(citasConvertidas);
+            setSillones(sillonesSupabase);
+            setBloqueos(bloqueosSupabase);
         } catch (errorActual) {
             const mensaje =
                 errorActual instanceof Error
@@ -497,6 +538,7 @@ export default function AgendaPage() {
                     doctor_nombre: doctor.nombre,
                     servicio_id: servicio.id,
                     servicio_nombre: servicio.nombre,
+                    sillon_id: formulario.sillonId || null,
                     fecha: formulario.fecha,
                     hora: formulario.hora,
                     duracion_minutos: servicio.duracionMinutos,
@@ -518,6 +560,7 @@ export default function AgendaPage() {
                 doctor_nombre: doctor.nombre,
                 servicio_id: servicio.id,
                 servicio_nombre: servicio.nombre,
+                sillon_id: formulario.sillonId || null,
                 fecha: formulario.fecha,
                 hora: formulario.hora,
                 duracion_minutos: servicio.duracionMinutos,
@@ -560,6 +603,7 @@ export default function AgendaPage() {
             pacienteId: cita.pacienteId,
             doctorId: cita.doctorId,
             servicioId: cita.servicioId,
+            sillonId: cita.sillonId || "",
             fecha: cita.fecha,
             hora: horaCorta(cita.hora),
             recurrencia: cita.recurrencia,
@@ -610,10 +654,113 @@ export default function AgendaPage() {
                 const coincideEstado =
                     estadoFiltro === "Todos" || cita.estado === estadoFiltro;
 
-                return coincideTexto && coincideEstado;
+                const coincideSillon =
+                    sillonFiltro === "Todos" ||
+                    (sillonFiltro === "SinAsignar"
+                        ? !cita.sillonId
+                        : cita.sillonId === sillonFiltro);
+
+                return coincideTexto && coincideEstado && coincideSillon;
             })
             .sort((a, b) => a.hora.localeCompare(b.hora));
-    }, [citas, fechaSeleccionada, busqueda, estadoFiltro]);
+    }, [citas, fechaSeleccionada, busqueda, estadoFiltro, sillonFiltro]);
+
+    const sillonesActivos = useMemo(
+        () => sillones.filter((s) => s.estado === "Activo"),
+        [sillones]
+    );
+
+    const mapaSillones = useMemo(() => {
+        const mapa = new Map<string, SillonClinicaSupabase>();
+        sillones.forEach((s) => mapa.set(s.id, s));
+        return mapa;
+    }, [sillones]);
+
+    const bloqueosDelDia = useMemo(
+        () => bloqueos.filter((b) => b.fecha === fechaSeleccionada && b.estado === "Activo"),
+        [bloqueos, fechaSeleccionada]
+    );
+
+    async function guardarNuevoSillon(event: FormEvent<HTMLFormElement>) {
+        event.preventDefault();
+        if (!nuevoSillonNombre.trim()) {
+            alert("Ingresá el nombre del sillón o consultorio.");
+            return;
+        }
+        setGuardando(true);
+        try {
+            await crearSillonClinicaSupabase({
+                nombre: nuevoSillonNombre,
+                ubicacion: nuevoSillonUbicacion,
+                color: nuevoSillonColor,
+            });
+            setNuevoSillonNombre("");
+            setNuevoSillonUbicacion("");
+            await cargarDatos();
+        } catch (err) {
+            alert(err instanceof Error ? err.message : "No se pudo crear el sillón.");
+        } finally {
+            setGuardando(false);
+        }
+    }
+
+    async function alternarSillon(sillon: SillonClinicaSupabase) {
+        setGuardando(true);
+        try {
+            await cambiarEstadoSillonClinicaSupabase(
+                sillon.id,
+                sillon.estado === "Activo" ? "Inactivo" : "Activo"
+            );
+            await cargarDatos();
+        } catch (err) {
+            alert(err instanceof Error ? err.message : "No se pudo actualizar el sillón.");
+        } finally {
+            setGuardando(false);
+        }
+    }
+
+    async function guardarNuevoBloqueo(event: FormEvent<HTMLFormElement>) {
+        event.preventDefault();
+        if (!bloqueoFecha || !bloqueoHoraInicio || !bloqueoHoraFin) {
+            alert("Completá fecha, hora de inicio y hora de fin.");
+            return;
+        }
+        if (bloqueoHoraFin <= bloqueoHoraInicio) {
+            alert("La hora de fin debe ser mayor a la hora de inicio.");
+            return;
+        }
+        setGuardando(true);
+        try {
+            await crearBloqueoAgendaSupabase({
+                fecha: bloqueoFecha,
+                hora_inicio: bloqueoHoraInicio,
+                hora_fin: bloqueoHoraFin,
+                motivo: bloqueoMotivo || "Bloqueo de horario",
+                doctor_id: bloqueoDoctorId || null,
+                sillon_id: bloqueoSillonId || null,
+            });
+            setBloqueoMotivo("");
+            setBloqueoDoctorId("");
+            setBloqueoSillonId("");
+            await cargarDatos();
+        } catch (err) {
+            alert(err instanceof Error ? err.message : "No se pudo registrar el bloqueo.");
+        } finally {
+            setGuardando(false);
+        }
+    }
+
+    async function quitarBloqueo(id: string) {
+        setGuardando(true);
+        try {
+            await cancelarBloqueoAgendaSupabase(id);
+            await cargarDatos();
+        } catch (err) {
+            alert(err instanceof Error ? err.message : "No se pudo cancelar el bloqueo.");
+        } finally {
+            setGuardando(false);
+        }
+    }
 
     async function enviarRecordatorioWhatsApp(cita: Cita) {
         try {
@@ -737,15 +884,38 @@ export default function AgendaPage() {
                     </p>
                 </div>
 
-                <button
-                    type="button"
-                    onClick={cargarDatos}
-                    disabled={cargando || guardando}
-                    className="flex items-center justify-center gap-2 rounded-xl bg-slate-900 px-4 py-3 text-[12px] font-bold text-white hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-60"
-                >
-                    <RefreshCcw className={`h-4 w-4 ${cargando ? "animate-spin" : ""}`} />
-                    Recargar
-                </button>
+                <div className="flex flex-wrap items-center gap-2">
+                    <button
+                        type="button"
+                        onClick={() => setModalSillonesAbierto(true)}
+                        className="flex items-center justify-center gap-2 rounded-xl border border-teal-200 bg-teal-50 px-4 py-3 text-[12px] font-bold text-teal-800 hover:bg-teal-100"
+                    >
+                        <Armchair className="h-4 w-4" />
+                        Sillones ({sillonesActivos.length})
+                    </button>
+
+                    <button
+                        type="button"
+                        onClick={() => {
+                            setBloqueoFecha(fechaSeleccionada);
+                            setModalBloqueosAbierto(true);
+                        }}
+                        className="flex items-center justify-center gap-2 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-[12px] font-bold text-amber-800 hover:bg-amber-100"
+                    >
+                        <Ban className="h-4 w-4" />
+                        Bloqueos ({bloqueos.length})
+                    </button>
+
+                    <button
+                        type="button"
+                        onClick={cargarDatos}
+                        disabled={cargando || guardando}
+                        className="flex items-center justify-center gap-2 rounded-xl bg-slate-900 px-4 py-3 text-[12px] font-bold text-white hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-60"
+                    >
+                        <RefreshCcw className={`h-4 w-4 ${cargando ? "animate-spin" : ""}`} />
+                        Recargar
+                    </button>
+                </div>
             </section>
 
             <section className="grid gap-4 lg:grid-cols-4">
@@ -1038,6 +1208,27 @@ export default function AgendaPage() {
 
                         <div className="mt-4">
                             <label className="mb-2 block text-xs font-bold text-slate-600">
+                                Sillón / Consultorio (opcional)
+                            </label>
+                            <select
+                                value={formulario.sillonId}
+                                onChange={(event) =>
+                                    actualizarCampo("sillonId", event.target.value)
+                                }
+                                className="w-full rounded-2xl border border-slate-200 bg-white px-4 py-3 text-[13px] font-medium outline-none focus:border-teal-400 focus:ring-4 focus:ring-teal-100"
+                            >
+                                <option value="">Sin sillón asignado</option>
+                                {sillonesActivos.map((sillon) => (
+                                    <option key={sillon.id} value={sillon.id}>
+                                        {sillon.nombre}
+                                        {sillon.ubicacion ? ` · ${sillon.ubicacion}` : ""}
+                                    </option>
+                                ))}
+                            </select>
+                        </div>
+
+                        <div className="mt-4">
+                            <label className="mb-2 block text-xs font-bold text-slate-600">
                                 Recurrencia
                             </label>
                             <select
@@ -1139,8 +1330,63 @@ export default function AgendaPage() {
                                         <option key={estado}>{estado}</option>
                                     ))}
                                 </select>
+
+                                {sillones.length > 0 && (
+                                    <select
+                                        value={sillonFiltro}
+                                        onChange={(event) => setSillonFiltro(event.target.value)}
+                                        className="rounded-2xl border border-slate-200 bg-white px-4 py-3 text-[13px] font-medium outline-none focus:border-teal-400 focus:ring-4 focus:ring-teal-100"
+                                    >
+                                        <option value="Todos">Todos los sillones</option>
+                                        <option value="SinAsignar">Sin sillón</option>
+                                        {sillones.map((s) => (
+                                            <option key={s.id} value={s.id}>
+                                                {s.nombre}
+                                            </option>
+                                        ))}
+                                    </select>
+                                )}
                             </div>
                         </div>
+
+                        {bloqueosDelDia.length > 0 && (
+                            <div className="mt-3 space-y-2 rounded-2xl border border-amber-200 bg-amber-50/80 p-3">
+                                <p className="flex items-center gap-1.5 text-[11px] font-black uppercase tracking-wider text-amber-800">
+                                    <Ban className="h-3.5 w-3.5" />
+                                    Bloqueos activos en esta fecha ({bloqueosDelDia.length})
+                                </p>
+                                <div className="space-y-1.5">
+                                    {bloqueosDelDia.map((b) => {
+                                        const doc = doctores.find((d) => d.id === b.doctor_id);
+                                        const sil = b.sillon_id ? mapaSillones.get(b.sillon_id) : null;
+                                        return (
+                                            <div
+                                                key={b.id}
+                                                className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-white px-3 py-2 text-[11px] font-semibold text-amber-900"
+                                            >
+                                                <span>
+                                                    <strong>
+                                                        {horaCorta(b.hora_inicio)} – {horaCorta(b.hora_fin)}
+                                                    </strong>{" "}
+                                                    · {b.motivo}
+                                                    {doc ? ` · Dr(a). ${doc.nombre}` : ""}
+                                                    {sil ? ` · ${sil.nombre}` : ""}
+                                                    {!doc && !sil ? " · Toda la clínica" : ""}
+                                                </span>
+                                                <button
+                                                    type="button"
+                                                    disabled={guardando}
+                                                    onClick={() => void quitarBloqueo(b.id)}
+                                                    className="rounded-lg bg-amber-100 px-2 py-1 text-[10px] font-bold text-amber-800 hover:bg-amber-200"
+                                                >
+                                                    Quitar
+                                                </button>
+                                            </div>
+                                        );
+                                    })}
+                                </div>
+                            </div>
+                        )}
 
                         <div className="mt-4 flex items-center gap-3 rounded-2xl border border-slate-200 bg-white px-4 py-3">
                             <Search className="h-4 w-4 text-slate-400" />
@@ -1207,6 +1453,19 @@ export default function AgendaPage() {
                                                         {cita.recordatorioEnviadoEn && (
                                                             <span className="rounded-full bg-teal-50 px-2.5 py-1 text-[10px] font-bold text-teal-700">
                                                                 Recordatorio enviado
+                                                            </span>
+                                                        )}
+
+                                                        {cita.sillonId && mapaSillones.get(cita.sillonId) && (
+                                                            <span className="inline-flex items-center gap-1 rounded-full bg-slate-900 px-2.5 py-1 text-[10px] font-bold text-white">
+                                                                <Armchair className="h-3 w-3" />
+                                                                {mapaSillones.get(cita.sillonId)?.nombre}
+                                                            </span>
+                                                        )}
+
+                                                        {cita.insumosDescontadosEn && (
+                                                            <span className="rounded-full bg-indigo-50 px-2.5 py-1 text-[10px] font-bold text-indigo-700">
+                                                                Insumos descontados
                                                             </span>
                                                         )}
                                                     </div>
@@ -1411,6 +1670,261 @@ export default function AgendaPage() {
                     })}
                 </div>
             </section>
+
+            {modalSillonesAbierto && (
+                <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-sm">
+                    <div className="max-h-[90vh] w-full max-w-xl overflow-y-auto rounded-3xl bg-white p-6 shadow-2xl">
+                        <div className="flex items-center justify-between border-b border-slate-100 pb-4">
+                            <div>
+                                <h3 className="text-lg font-black text-slate-900">
+                                    Sillones y Consultorios
+                                </h3>
+                                <p className="text-xs font-semibold text-slate-500">
+                                    Evitá traslapes físicos asignando sillón o cubículo a cada cita.
+                                </p>
+                            </div>
+                            <button
+                                type="button"
+                                onClick={() => setModalSillonesAbierto(false)}
+                                className="rounded-xl p-2 text-slate-400 hover:bg-slate-100"
+                            >
+                                <X className="h-5 w-5" />
+                            </button>
+                        </div>
+
+                        {perfil?.rol === "ADMIN" && (
+                            <form onSubmit={guardarNuevoSillon} className="mt-4 grid gap-3 sm:grid-cols-[1fr_1fr_auto]">
+                                <input
+                                    type="text"
+                                    value={nuevoSillonNombre}
+                                    onChange={(e) => setNuevoSillonNombre(e.target.value)}
+                                    placeholder="Ej: Sillón 2"
+                                    className="rounded-xl border border-slate-200 px-3 py-2.5 text-xs font-semibold outline-none focus:border-teal-500"
+                                />
+                                <input
+                                    type="text"
+                                    value={nuevoSillonUbicacion}
+                                    onChange={(e) => setNuevoSillonUbicacion(e.target.value)}
+                                    placeholder="Ubicación (opcional)"
+                                    className="rounded-xl border border-slate-200 px-3 py-2.5 text-xs font-semibold outline-none focus:border-teal-500"
+                                />
+                                <button
+                                    type="submit"
+                                    disabled={guardando}
+                                    className="rounded-xl bg-teal-600 px-4 py-2.5 text-xs font-bold text-white hover:bg-teal-700 disabled:opacity-50"
+                                >
+                                    Agregar
+                                </button>
+                                <div className="flex items-center gap-2 sm:col-span-3">
+                                    <span className="text-[11px] font-bold text-slate-500">Color:</span>
+                                    <input
+                                        type="color"
+                                        value={nuevoSillonColor}
+                                        onChange={(e) => setNuevoSillonColor(e.target.value)}
+                                        className="h-7 w-10 cursor-pointer rounded border border-slate-200"
+                                    />
+                                </div>
+                            </form>
+                        )}
+
+                        <div className="mt-4 space-y-2">
+                            {sillones.length === 0 && (
+                                <p className="rounded-2xl border border-dashed border-slate-200 py-6 text-center text-xs font-semibold text-slate-400">
+                                    Aún no hay sillones registrados.
+                                </p>
+                            )}
+                            {sillones.map((s) => (
+                                <div
+                                    key={s.id}
+                                    className="flex items-center justify-between rounded-2xl border border-slate-100 bg-slate-50 px-4 py-3"
+                                >
+                                    <div className="flex items-center gap-3">
+                                        <span
+                                            className="h-3.5 w-3.5 rounded-full"
+                                            style={{ backgroundColor: s.color || "#0d9488" }}
+                                        />
+                                        <div>
+                                            <p className="text-xs font-black text-slate-800">
+                                                {s.nombre}
+                                            </p>
+                                            <p className="text-[11px] text-slate-500">
+                                                {s.ubicacion || "Sin ubicación"} · {s.estado}
+                                            </p>
+                                        </div>
+                                    </div>
+                                    {perfil?.rol === "ADMIN" && (
+                                        <button
+                                            type="button"
+                                            disabled={guardando}
+                                            onClick={() => void alternarSillon(s)}
+                                            className="rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-[11px] font-bold text-slate-700 hover:bg-slate-100"
+                                        >
+                                            {s.estado === "Activo" ? "Desactivar" : "Activar"}
+                                        </button>
+                                    )}
+                                </div>
+                            ))}
+                        </div>
+                    </div>
+                </div>
+            )}
+
+            {modalBloqueosAbierto && (
+                <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-sm">
+                    <div className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-3xl bg-white p-6 shadow-2xl">
+                        <div className="flex items-center justify-between border-b border-slate-100 pb-4">
+                            <div>
+                                <h3 className="text-lg font-black text-slate-900">
+                                    Bloqueos de Horario
+                                </h3>
+                                <p className="text-xs font-semibold text-slate-500">
+                                    Bloqueá almuerzos, vacaciones, reuniones o mantenimiento para evitar reservas en esos rangos.
+                                </p>
+                            </div>
+                            <button
+                                type="button"
+                                onClick={() => setModalBloqueosAbierto(false)}
+                                className="rounded-xl p-2 text-slate-400 hover:bg-slate-100"
+                            >
+                                <X className="h-5 w-5" />
+                            </button>
+                        </div>
+
+                        <form onSubmit={guardarNuevoBloqueo} className="mt-4 space-y-3">
+                            <div className="grid gap-3 sm:grid-cols-3">
+                                <div>
+                                    <label className="mb-1 block text-[11px] font-bold text-slate-600">
+                                        Fecha
+                                    </label>
+                                    <input
+                                        type="date"
+                                        value={bloqueoFecha}
+                                        onChange={(e) => setBloqueoFecha(e.target.value)}
+                                        className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs font-semibold"
+                                    />
+                                </div>
+                                <div>
+                                    <label className="mb-1 block text-[11px] font-bold text-slate-600">
+                                        Hora inicio
+                                    </label>
+                                    <input
+                                        type="time"
+                                        value={bloqueoHoraInicio}
+                                        onChange={(e) => setBloqueoHoraInicio(e.target.value)}
+                                        className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs font-semibold"
+                                    />
+                                </div>
+                                <div>
+                                    <label className="mb-1 block text-[11px] font-bold text-slate-600">
+                                        Hora fin
+                                    </label>
+                                    <input
+                                        type="time"
+                                        value={bloqueoHoraFin}
+                                        onChange={(e) => setBloqueoHoraFin(e.target.value)}
+                                        className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs font-semibold"
+                                    />
+                                </div>
+                            </div>
+
+                            <div className="grid gap-3 sm:grid-cols-2">
+                                <div>
+                                    <label className="mb-1 block text-[11px] font-bold text-slate-600">
+                                        Doctor (vacío = todos)
+                                    </label>
+                                    <select
+                                        value={bloqueoDoctorId}
+                                        onChange={(e) => setBloqueoDoctorId(e.target.value)}
+                                        className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs font-semibold"
+                                    >
+                                        <option value="">Todos los doctores</option>
+                                        {doctoresActivos.map((d) => (
+                                            <option key={d.id} value={d.id}>
+                                                {d.nombre}
+                                            </option>
+                                        ))}
+                                    </select>
+                                </div>
+                                <div>
+                                    <label className="mb-1 block text-[11px] font-bold text-slate-600">
+                                        Sillón (vacío = todos)
+                                    </label>
+                                    <select
+                                        value={bloqueoSillonId}
+                                        onChange={(e) => setBloqueoSillonId(e.target.value)}
+                                        className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs font-semibold"
+                                    >
+                                        <option value="">Todos los sillones</option>
+                                        {sillonesActivos.map((s) => (
+                                            <option key={s.id} value={s.id}>
+                                                {s.nombre}
+                                            </option>
+                                        ))}
+                                    </select>
+                                </div>
+                            </div>
+
+                            <div className="flex gap-2">
+                                <input
+                                    type="text"
+                                    value={bloqueoMotivo}
+                                    onChange={(e) => setBloqueoMotivo(e.target.value)}
+                                    placeholder="Motivo: Almuerzo, Mantenimiento equipo, Vacaciones..."
+                                    className="flex-1 rounded-xl border border-slate-200 px-3 py-2 text-xs font-semibold"
+                                />
+                                <button
+                                    type="submit"
+                                    disabled={guardando}
+                                    className="rounded-xl bg-amber-600 px-4 py-2 text-xs font-bold text-white hover:bg-amber-700 disabled:opacity-50"
+                                >
+                                    Bloquear horario
+                                </button>
+                            </div>
+                        </form>
+
+                        <div className="mt-5 space-y-2">
+                            <p className="text-xs font-black text-slate-700">
+                                Bloqueos activos ({bloqueos.length})
+                            </p>
+                            {bloqueos.length === 0 && (
+                                <p className="rounded-2xl border border-dashed border-slate-200 py-6 text-center text-xs font-semibold text-slate-400">
+                                    No hay bloqueos de horario registrados.
+                                </p>
+                            )}
+                            {bloqueos.map((b) => {
+                                const doc = doctores.find((d) => d.id === b.doctor_id);
+                                const sil = b.sillon_id ? mapaSillones.get(b.sillon_id) : null;
+                                return (
+                                    <div
+                                        key={b.id}
+                                        className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-slate-100 bg-slate-50 px-4 py-3 text-xs"
+                                    >
+                                        <div>
+                                            <p className="font-black text-slate-800">
+                                                {b.fecha} · {horaCorta(b.hora_inicio)} – {horaCorta(b.hora_fin)}
+                                            </p>
+                                            <p className="text-[11px] font-semibold text-slate-500">
+                                                {b.motivo}
+                                                {doc ? ` · Dr(a). ${doc.nombre}` : ""}
+                                                {sil ? ` · ${sil.nombre}` : ""}
+                                                {!doc && !sil ? " · Toda la clínica" : ""}
+                                            </p>
+                                        </div>
+                                        <button
+                                            type="button"
+                                            disabled={guardando}
+                                            onClick={() => void quitarBloqueo(b.id)}
+                                            className="rounded-xl bg-rose-50 px-3 py-1.5 text-[11px] font-bold text-rose-700 hover:bg-rose-100"
+                                        >
+                                            Cancelar bloqueo
+                                        </button>
+                                    </div>
+                                );
+                            })}
+                        </div>
+                    </div>
+                </div>
+            )}
         </AppShell>
     );
 }

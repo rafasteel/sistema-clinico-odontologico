@@ -924,6 +924,14 @@ export default function PerfilPacientePage() {
                     </Link>
 
                     <Link
+                        href={`/pacientes/${paciente.id}/periodontograma`}
+                        className="flex items-center gap-2 rounded-xl bg-rose-50 px-4 py-3 text-[12px] font-bold text-rose-700 hover:bg-rose-100"
+                    >
+                        <HeartPulse className="h-4 w-4" />
+                        Periodontograma
+                    </Link>
+
+                    <Link
                         href={`/pacientes/${paciente.id}/presupuestos`}
                         className="flex items-center gap-2 rounded-xl bg-blue-50 px-4 py-3 text-[12px] font-bold text-blue-700 hover:bg-blue-100"
                     >
