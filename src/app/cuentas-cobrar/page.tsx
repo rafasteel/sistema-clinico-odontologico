@@ -308,7 +308,7 @@ export default function CuentasCobrarPage() {
             const mensaje =
                 errorActual instanceof Error
                     ? errorActual.message
-                    : "No se pudieron cargar las cuentas por cobrar desde Supabase.";
+                    : "No se pudieron cargar las cuentas por cobrar .";
 
             setError(mensaje);
             setErrorCarga(mensaje);
@@ -606,7 +606,7 @@ export default function CuentasCobrarPage() {
                         Controla saldos pendientes generados desde caja.
                     </p>
                     <p className="mt-2 text-xs font-bold text-teal-700">
-                        Cuentas por cobrar conectadas a Supabase.
+                        Control de saldos pendientes y abonos.
                     </p>
                 </div>
 
@@ -696,7 +696,7 @@ export default function CuentasCobrarPage() {
                 </section>
             )}
 
-            <section className="mt-4 grid gap-4 lg:grid-cols-4">
+            <section className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
                 <div className="glass-card rounded-2xl p-5">
                     <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-blue-50 text-blue-700">
                         <FileText className="h-[18px] w-[18px]" />
@@ -851,7 +851,7 @@ export default function CuentasCobrarPage() {
                                 {cargando && (
                                     <div className="rounded-3xl border border-teal-100 bg-teal-50 p-8 text-center">
                                         <p className="text-xs font-bold text-teal-700">
-                                            Cargando cuentas desde Supabase...
+                                            Cargando cuentas por cobrar...
                                         </p>
                                     </div>
                                 )}

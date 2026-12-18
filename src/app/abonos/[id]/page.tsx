@@ -236,7 +236,7 @@ export default function ReciboAbonoPage() {
             const mensaje =
                 errorActual instanceof Error
                     ? errorActual.message
-                    : "No se pudo cargar el recibo de abono desde Supabase.";
+                    : "No se pudo cargar el recibo de abono .";
 
             setResultado(null);
             setPaciente(null);
@@ -277,7 +277,7 @@ export default function ReciboAbonoPage() {
                     </h1>
 
                     <p className="mx-auto mt-2 max-w-xl text-sm leading-6 text-slate-500">
-                        Consultando el abono real desde Supabase.
+                        Cargando comprobante de abono...
                     </p>
                 </section>
             </main>

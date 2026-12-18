@@ -129,7 +129,7 @@ export default function NotificacionesPage() {
             const mensaje =
                 errorActual instanceof Error
                     ? errorActual.message
-                    : "No se pudieron cargar las notificaciones desde Supabase.";
+                    : "No se pudieron cargar las notificaciones .";
 
             setError(mensaje);
             setNotificaciones([]);
@@ -280,7 +280,7 @@ export default function NotificacionesPage() {
             <section className="mb-4 flex flex-col gap-3 rounded-2xl border border-white bg-white/80 p-4 shadow-sm md:flex-row md:items-center md:justify-between">
                 <div>
                     <p className="text-[11px] font-black uppercase tracking-[0.16em] text-teal-700">
-                        Notificaciones conectadas a Supabase
+                        Centro de alertas
                     </p>
                     <p className="mt-1 text-xs font-semibold text-slate-500">
                         Las alertas se generan leyendo citas, caja, créditos, proveedores e inventario reales.
@@ -307,7 +307,7 @@ export default function NotificacionesPage() {
                     <div className="relative z-10 flex flex-col gap-6 xl:flex-row xl:items-end xl:justify-between">
                         <div>
                             <p className="w-fit rounded-full bg-white/10 px-4 py-2 text-[12px] font-black uppercase tracking-[0.14em] text-teal-100">
-                                Centro de alertas · Supabase
+                                Alertas operativas
                             </p>
 
                             <h1 className="mt-5 text-3xl font-black md:text-5xl">
@@ -614,7 +614,7 @@ export default function NotificacionesPage() {
                             </h3>
                             <p className="mt-2 text-sm text-slate-500">
                                 {cargando
-                                    ? "Estamos leyendo datos reales desde Supabase."
+                                    ? "Revisando alertas pendientes..."
                                     : "Cambiá los filtros o actualizá las notificaciones."}
                             </p>
                         </div>
@@ -704,12 +704,10 @@ export default function NotificacionesPage() {
                         </div>
                     </div>
 
-                    <div className="rounded-[28px] border border-blue-100 bg-blue-50 p-5 text-sm text-blue-800">
-                        <h3 className="font-black">Cómo funcionan</h3>
-                        <p className="mt-2 text-xs leading-5">
-                            Estas notificaciones se generan automáticamente desde Supabase.
-                            Por ahora el estado de revisada queda guardado en este navegador;
-                            más adelante podemos guardarlo por usuario en una tabla propia.
+                    <div className="rounded-3xl border border-teal-100 bg-teal-50/70 p-5 text-sm text-teal-900">
+                        <h3 className="font-bold">Alertas automáticas</h3>
+                        <p className="mt-1.5 text-xs leading-5 text-teal-800">
+                            Se actualizan automáticamente según agenda, créditos e inventario, y el estado de revisada se sincroniza en tu cuenta.
                         </p>
                     </div>
                 </aside>

@@ -11,7 +11,7 @@ import {
     ArrowRight,
     BadgeDollarSign,
     CalendarClock,
-    CheckCircle2,
+    FlaskConical,
     LayoutDashboard,
     Package,
     Plus,
@@ -239,7 +239,7 @@ function ResumenAdministrador() {
             const mensaje =
                 errorActual instanceof Error
                     ? errorActual.message
-                    : "No se pudo cargar el inicio desde Supabase.";
+                    : "No se pudo cargar el inicio .";
 
             setError(mensaje);
         } finally {
@@ -325,86 +325,82 @@ function ResumenAdministrador() {
                 </section>
             )}
 
-            <section className="mb-4 flex flex-col gap-3 rounded-2xl border border-white bg-white/80 p-4 shadow-sm md:flex-row md:items-center md:justify-between">
-                <div>
-                    <p className="text-[11px] font-black uppercase tracking-[0.16em] text-teal-700">
-                        Inicio conectado a Supabase
-                    </p>
-                    <p className="mt-1 text-xs font-semibold text-slate-500">
-                        Citas, ventas, pacientes, inventario y cuentas por cobrar se leen desde la base de datos.
-                    </p>
-                </div>
-
-                <button
-                    type="button"
-                    onClick={cargarDatos}
-                    disabled={cargando}
-                    className="flex items-center justify-center gap-2 rounded-xl bg-slate-900 px-4 py-3 text-[12px] font-bold text-white hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-60"
-                >
-                    <RefreshCcw className={`h-4 w-4 ${cargando ? "animate-spin" : ""}`} />
-                    {cargando ? "Cargando..." : "Recargar"}
-                </button>
-            </section>
-
-            <section className="overflow-hidden rounded-3xl bg-slate-900 p-6 text-white shadow-[0_24px_80px_rgba(15,23,42,0.20)]">
-                <div className="grid gap-6 lg:grid-cols-[1fr_320px] lg:items-center">
+            <section className="overflow-hidden rounded-3xl bg-gradient-to-br from-slate-900 via-slate-900 to-teal-950 p-6 text-white shadow-lg sm:p-7">
+                <div className="grid gap-6 lg:grid-cols-[1fr_300px] lg:items-center">
                     <div>
-                        <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-white/10">
-                            <Stethoscope className="h-6 w-6 text-teal-300" />
+                        <div className="flex items-center gap-3">
+                            <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-white/10">
+                                <Stethoscope className="h-5 w-5 text-teal-300" />
+                            </div>
+                            <span className="rounded-full bg-white/10 px-3 py-1 text-[11px] font-semibold text-teal-200">
+                                {configuracion.nombreClinica}
+                            </span>
                         </div>
 
-                        <h2 className="mt-5 text-3xl font-black">
+                        <h2 className="mt-4 text-2xl font-extrabold tracking-tight sm:text-3xl">
                             Hola, {usuario?.nombre || "bienvenido"}
                         </h2>
 
-                        <p className="mt-3 max-w-3xl text-sm leading-6 text-white/55">
-                            Esta es la pantalla principal de {configuracion.nombreClinica}.
-                            Aquí tenés solo lo necesario para empezar el día.
+                        <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-300">
+                            Tu resumen clínico y financiero del día en un solo lugar.
                         </p>
 
-                        <div className="mt-5 flex flex-wrap gap-2">
-                            <Link
-                                href="/calendario"
-                                className="flex items-center gap-2 rounded-xl bg-teal-500 px-4 py-2.5 text-[12px] font-black text-white hover:bg-teal-400"
-                            >
-                                <CalendarClock className="h-4 w-4" />
-                                Ver calendario
-                            </Link>
-
+                        <div className="mt-5 flex flex-wrap gap-2.5">
                             <Link
                                 href="/agenda"
-                                className="flex items-center gap-2 rounded-xl bg-white px-4 py-2.5 text-[12px] font-black text-slate-900 hover:bg-slate-100"
+                                className="inline-flex items-center gap-2 rounded-xl bg-teal-500 px-4 py-2.5 text-xs font-bold text-white shadow-sm hover:bg-teal-400"
                             >
                                 <Plus className="h-4 w-4" />
                                 Nueva cita
                             </Link>
 
                             <Link
-                                href="/dashboard"
-                                className="rounded-xl bg-white/10 px-4 py-2.5 text-[12px] font-black text-white hover:bg-white/15"
+                                href="/calendario"
+                                className="inline-flex items-center gap-2 rounded-xl bg-white px-4 py-2.5 text-xs font-bold text-slate-900 hover:bg-slate-100"
                             >
+                                <CalendarClock className="h-4 w-4" />
+                                Calendario
+                            </Link>
+
+                            <Link
+                                href="/dashboard"
+                                className="inline-flex items-center gap-2 rounded-xl bg-white/10 px-4 py-2.5 text-xs font-bold text-white hover:bg-white/15"
+                            >
+                                <LayoutDashboard className="h-4 w-4" />
                                 Dashboard
                             </Link>
+
+                            <button
+                                type="button"
+                                onClick={cargarDatos}
+                                disabled={cargando}
+                                className="inline-flex items-center gap-1.5 rounded-xl border border-white/15 bg-white/5 px-3.5 py-2.5 text-xs font-semibold text-slate-200 hover:bg-white/10 disabled:opacity-60"
+                            >
+                                <RefreshCcw className={`h-3.5 w-3.5 ${cargando ? "animate-spin" : ""}`} />
+                                Actualizar
+                            </button>
                         </div>
                     </div>
 
-                    <div className="rounded-3xl bg-white/10 p-5 backdrop-blur">
-                        <p className="mono text-[10px] font-bold uppercase tracking-[0.14em] text-white/40">
-                            Hoy
+                    <div className="rounded-2xl border border-white/10 bg-white/[0.08] p-5 backdrop-blur-sm">
+                        <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-teal-200">
+                            Agenda de hoy
                         </p>
 
-                        <h3 className="mt-3 text-3xl font-black">
-                            {citasHoy.length} cita(s)
+                        <h3 className="mt-2 text-3xl font-extrabold">
+                            {citasHoy.length} {citasHoy.length === 1 ? "cita" : "citas"}
                         </h3>
 
-                        <p className="mt-2 text-sm text-white/50">
-                            {citasPendientes.length} pendiente(s) para atender.
+                        <p className="mt-1.5 text-xs font-medium text-slate-300">
+                            {citasPendientes.length === 0
+                                ? "Sin turnos pendientes por atender."
+                                : `${citasPendientes.length} pendiente(s) por atender hoy.`}
                         </p>
                     </div>
                 </div>
             </section>
 
-            <section className="mt-4 grid gap-4 lg:grid-cols-4">
+            <section className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
                 <div className="glass-card rounded-2xl p-5">
                     <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-blue-50 text-blue-700">
                         <CalendarClock className="h-[18px] w-[18px]" />
@@ -527,7 +523,7 @@ function ResumenAdministrador() {
                                     </h4>
                                     <p className="mt-1 text-xs text-slate-400">
                                         {cargando
-                                            ? "Consultando agenda desde Supabase."
+                                            ? "Cargando agenda del día..."
                                             : "Podés crear una cita desde Agenda Médica."}
                                     </p>
                                 </div>
@@ -577,8 +573,19 @@ function ResumenAdministrador() {
                             </Link>
 
                             <Link
+                                href="/laboratorio"
+                                className="flex items-center justify-between rounded-2xl border border-slate-100 bg-white p-3.5 shadow-xs hover:border-teal-200 hover:bg-teal-50/40"
+                            >
+                                <span className="flex items-center gap-3 text-sm font-bold text-slate-700">
+                                    <FlaskConical className="h-4 w-4 text-indigo-600" />
+                                    Laboratorio dental
+                                </span>
+                                <ArrowRight className="h-4 w-4 text-slate-400" />
+                            </Link>
+
+                            <Link
                                 href="/dashboard"
-                                className="flex items-center justify-between rounded-2xl bg-white p-4 shadow-sm hover:bg-teal-50"
+                                className="flex items-center justify-between rounded-2xl border border-slate-100 bg-white p-3.5 shadow-xs hover:border-teal-200 hover:bg-teal-50/40"
                             >
                                 <span className="flex items-center gap-3 text-sm font-bold text-slate-700">
                                     <LayoutDashboard className="h-4 w-4 text-slate-700" />
@@ -586,21 +593,6 @@ function ResumenAdministrador() {
                                 </span>
                                 <ArrowRight className="h-4 w-4 text-slate-400" />
                             </Link>
-                        </div>
-                    </div>
-
-                    <div className="rounded-2xl border border-blue-100 bg-blue-50 p-5">
-                        <div className="flex items-start gap-3">
-                            <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-blue-700" />
-                            <div>
-                                <h3 className="text-sm font-black text-blue-800">
-                                    Inicio simplificado
-                                </h3>
-                                <p className="mt-1 text-xs leading-5 text-blue-700">
-                                    El calendario completo queda separado en su propio módulo para
-                                    que Inicio se mantenga más limpio y rápido.
-                                </p>
-                            </div>
                         </div>
                     </div>
 

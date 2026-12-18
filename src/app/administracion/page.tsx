@@ -143,7 +143,7 @@ export default function AdministracionPage() {
             setUsuarios(usuariosSupabase);
             setUsoPlan(usoPlanActual);
         } catch (errorActual) {
-            const mensaje = errorActual instanceof Error ? errorActual.message : "No se pudieron cargar los usuarios desde Supabase.";
+            const mensaje = errorActual instanceof Error ? errorActual.message : "No se pudieron cargar los usuarios .";
             setError(mensaje);
         } finally {
             setCargando(false);
@@ -208,10 +208,10 @@ export default function AdministracionPage() {
         try {
             if (usuarioEditandoId) {
                 await actualizarUsuarioAdministracionSupabase(usuarioEditandoId, payload);
-                alert("Usuario actualizado correctamente en Supabase.");
+                alert("Usuario actualizado correctamente.");
             } else {
                 await crearUsuarioAdministracionSupabase(payload);
-                alert("Usuario registrado correctamente en Supabase Auth.");
+                alert("Usuario registrado correctamente.");
             }
 
             limpiarFormulario();
@@ -349,10 +349,10 @@ export default function AdministracionPage() {
             <section className="mb-4 flex flex-col gap-3 rounded-2xl border border-white bg-white/80 p-4 shadow-sm md:flex-row md:items-center md:justify-between">
                 <div>
                     <p className="text-[11px] font-black uppercase tracking-[0.16em] text-teal-700">
-                        Administración conectada a Supabase Auth
+                        Control de accesos y usuarios
                     </p>
                     <p className="mt-1 text-xs font-semibold text-slate-500">
-                        Los usuarios se crean en Supabase Auth y su rol se controla desde usuarios_perfiles.
+                        Gestioná cuentas, roles y permisos del personal de la clínica.
                     </p>
                 </div>
 
@@ -367,7 +367,7 @@ export default function AdministracionPage() {
                 </button>
             </section>
 
-            <section className="grid gap-4 lg:grid-cols-4">
+            <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
                 <div className="glass-card rounded-2xl p-5">
                     <div className="flex items-start justify-between">
                         <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-teal-50 text-teal-700">
@@ -499,7 +499,7 @@ export default function AdministracionPage() {
                                     <h3 className="text-[16px] font-bold text-slate-800">
                                         {usuarioEditandoId ? "Editar usuario" : "Nuevo usuario"}
                                     </h3>
-                                    <p className="mono mt-0.5 text-[10px] text-slate-400">Acceso interno por Supabase Auth</p>
+                                    <p className="mono mt-0.5 text-[10px] text-slate-400">Credenciales y permisos del personal</p>
                                 </div>
                                 <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-teal-50 text-teal-700">
                                     <UserCog className="h-[18px] w-[18px]" />
@@ -566,7 +566,7 @@ export default function AdministracionPage() {
                                     </button>
                                 </div>
                                 <p className="mt-2 text-[11px] font-semibold text-slate-400">
-                                    El usuario inicia sesión con el correo y la contraseña registrada en Supabase.
+                                    El usuario accede con su correo electrónico y contraseña personal.
                                 </p>
                             </div>
 
@@ -621,18 +621,6 @@ export default function AdministracionPage() {
                                 </button>
                             </div>
                         </form>
-                    </div>
-
-                    <div className="rounded-2xl border border-emerald-100 bg-emerald-50 p-5">
-                        <div className="flex items-start gap-3">
-                            <ShieldCheck className="mt-0.5 h-5 w-5 shrink-0 text-emerald-700" />
-                            <div>
-                                <h3 className="text-sm font-black text-emerald-800">Seguridad Supabase Auth</h3>
-                                <p className="mt-1 text-xs leading-5 text-emerald-700">
-                                    Las contraseñas ya no se guardan en el navegador. Supabase Auth se encarga del acceso y usuarios_perfiles controla rol, estado y clínica.
-                                </p>
-                            </div>
-                        </div>
                     </div>
                 </div>
 
@@ -770,7 +758,7 @@ export default function AdministracionPage() {
                                             {cargando ? "Cargando usuarios..." : "No encontramos usuarios"}
                                         </h4>
                                         <p className="mt-1 text-xs text-slate-400">
-                                            {cargando ? "Consultando usuarios desde Supabase." : "Probá cambiar filtros o registrar uno nuevo."}
+                                            {cargando ? "Cargando lista de usuarios..." : "Probá cambiar filtros o registrar uno nuevo."}
                                         </p>
                                     </div>
                                 )}

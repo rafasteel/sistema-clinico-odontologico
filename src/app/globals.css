@@ -1,12 +1,12 @@
 @import "tailwindcss";
 
 :root {
-    --background: #f4f7fa;
+    --background: #f5f7fb;
     --foreground: #0f172a;
     --primary: #0d9488;
     --primary-dark: #0f766e;
     --secondary: #0891b2;
-    --sidebar: #0b0f19;
+    --sidebar: #0c1220;
 }
 
 * {
@@ -15,21 +15,28 @@
 
 html {
     scroll-behavior: smooth;
+    -webkit-tap-highlight-color: transparent;
 }
 
 body {
-    min-height: 100vh;
+    min-height: 100dvh;
     margin: 0;
-    background: radial-gradient(ellipse at 18% 22%, rgba(13, 148, 136, 0.13) 0%, transparent 52%), radial-gradient(ellipse at 82% 78%, rgba(99, 102, 241, 0.09) 0%, transparent 50%), radial-gradient(ellipse at 55% 5%, rgba(8, 145, 178, 0.07) 0%, transparent 40%), #f4f7fa;
+    background:
+        radial-gradient(ellipse 65% 45% at 12% 8%, rgba(13, 148, 136, 0.08) 0%, transparent 60%),
+        radial-gradient(ellipse 55% 45% at 88% 85%, rgba(14, 165, 233, 0.06) 0%, transparent 60%),
+        #f5f7fb;
     color: var(--foreground);
-    font-family: Arial, Helvetica, sans-serif;
+    font-family: var(--font-sans), ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+    overflow-x: clip;
 }
 
 h1,
 h2,
 h3,
 h4 {
-    font-family: Arial, Helvetica, sans-serif;
+    font-family: var(--font-sans), ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    letter-spacing: -0.015em;
 }
 
 button,
@@ -37,13 +44,33 @@ a,
 input,
 select,
 textarea {
-    transition: background-color 180ms ease, border-color 180ms ease, color 180ms ease, box-shadow 180ms ease, transform 180ms ease, opacity 180ms ease;
+    transition:
+        background-color 160ms ease,
+        border-color 160ms ease,
+        color 160ms ease,
+        box-shadow 160ms ease,
+        transform 140ms ease,
+        opacity 160ms ease;
 }
 
-    button:active,
-    a:active {
-        transform: scale(0.98);
-    }
+button:not(:disabled),
+a {
+    cursor: pointer;
+}
+
+button:not(:disabled):active,
+a:active {
+    transform: scale(0.985);
+}
+
+button:focus-visible,
+a:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+    outline: 2px solid rgba(13, 148, 136, 0.45);
+    outline-offset: 2px;
+}
 
 input,
 select,
@@ -51,10 +78,10 @@ textarea {
     background: #ffffff;
 }
 
-    input::placeholder,
-    textarea::placeholder {
-        color: #94a3b8;
-    }
+input::placeholder,
+textarea::placeholder {
+    color: #94a3b8;
+}
 
 ::-webkit-scrollbar {
     width: 6px;
@@ -66,44 +93,45 @@ textarea {
 }
 
 ::-webkit-scrollbar-thumb {
-    background: rgba(15, 23, 42, 0.18);
+    background: rgba(15, 23, 42, 0.16);
     border-radius: 999px;
 }
 
-    ::-webkit-scrollbar-thumb:hover {
-        background: rgba(15, 23, 42, 0.32);
-    }
+::-webkit-scrollbar-thumb:hover {
+    background: rgba(15, 23, 42, 0.28);
+}
 
 table {
     border-spacing: 0;
 }
 
 tbody tr {
-    transition: background-color 160ms ease;
+    transition: background-color 150ms ease;
 }
 
-    tbody tr:hover {
-        background-color: rgba(248, 250, 252, 0.85);
-    }
+tbody tr:hover {
+    background-color: rgba(241, 245, 249, 0.65);
+}
 
 .glass-card {
-    background: rgba(255, 255, 255, 0.76);
-    backdrop-filter: blur(20px);
-    -webkit-backdrop-filter: blur(20px);
-    border: 1px solid rgba(255, 255, 255, 0.92);
-    box-shadow: 0 8px 30px rgba(15, 23, 42, 0.06);
+    background: rgba(255, 255, 255, 0.92);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    border: 1px solid rgba(226, 232, 240, 0.85);
+    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04), 0 6px 24px rgba(15, 23, 42, 0.04);
 }
 
 .glass-panel {
-    background: rgba(255, 255, 255, 0.82);
-    backdrop-filter: blur(22px);
-    -webkit-backdrop-filter: blur(22px);
-    border: 1px solid rgba(255, 255, 255, 0.95);
-    box-shadow: 0 10px 40px rgba(15, 23, 42, 0.08);
+    background: rgba(255, 255, 255, 0.96);
+    backdrop-filter: blur(18px);
+    -webkit-backdrop-filter: blur(18px);
+    border: 1px solid rgba(226, 232, 240, 0.9);
+    box-shadow: 0 4px 12px rgba(15, 23, 42, 0.05), 0 16px 40px rgba(15, 23, 42, 0.06);
 }
 
 .mono {
-    font-family: Consolas, "Courier New", monospace;
+    font-family: var(--font-mono), ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-variant-numeric: tabular-nums;
 }
 
 @media print {

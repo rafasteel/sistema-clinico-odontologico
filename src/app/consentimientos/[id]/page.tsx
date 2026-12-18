@@ -244,7 +244,7 @@ export default function ConsentimientoPacientePage() {
             const mensaje =
                 errorActual instanceof Error
                     ? errorActual.message
-                    : "No se pudo cargar el consentimiento desde Supabase.";
+                    : "No se pudo cargar el consentimiento .";
 
             setError(mensaje);
             setPaciente(null);
@@ -422,7 +422,7 @@ export default function ConsentimientoPacientePage() {
                     </h1>
 
                     <p className="mx-auto mt-2 max-w-xl text-sm leading-6 text-slate-500">
-                        Consultando el paciente y la configuración desde Supabase.
+                        Cargando datos del paciente...
                     </p>
                 </section>
             </main>
@@ -443,7 +443,7 @@ export default function ConsentimientoPacientePage() {
 
                     <p className="mx-auto mt-2 max-w-xl text-sm leading-6 text-slate-500">
                         {error ||
-                            `No encontramos el paciente solicitado en Supabase. ID consultado: ${pacienteId}`}
+                            `No encontramos el paciente solicitado. ID consultado: ${pacienteId}`}
                     </p>
 
                     <div className="mt-6 flex flex-wrap justify-center gap-2">
@@ -572,10 +572,10 @@ export default function ConsentimientoPacientePage() {
 
             <section className="no-print mx-auto mb-4 max-w-4xl rounded-2xl border border-teal-100 bg-teal-50 p-4">
                 <p className="text-xs font-black uppercase tracking-[0.16em] text-teal-700">
-                    Consentimiento conectado a Supabase
+                    Consentimiento informado
                 </p>
                 <p className="mt-1 text-xs font-semibold text-teal-700">
-                    Los datos del paciente y la configuración se consultan desde la base real de la clínica.
+                    Documento listo para firma del paciente y archivo en expediente.
                 </p>
             </section>
 

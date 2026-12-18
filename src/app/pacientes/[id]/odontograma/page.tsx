@@ -707,7 +707,7 @@ export default function OdontogramaPage() {
             const mensaje =
                 errorActual instanceof Error
                     ? errorActual.message
-                    : "No se pudo cargar el odontograma desde Supabase.";
+                    : "No se pudo cargar el odontograma .";
 
             setError(mensaje);
         } finally {
@@ -952,7 +952,7 @@ export default function OdontogramaPage() {
             const mensaje =
                 errorActual instanceof Error
                     ? errorActual.message
-                    : "No se pudo guardar el odontograma en Supabase.";
+                    : "No se pudo guardar el odontograma .";
             setError(mensaje);
             alert(mensaje);
         } finally {
@@ -1271,7 +1271,7 @@ export default function OdontogramaPage() {
                 ],
             });
 
-            alert("Presupuesto creado desde odontograma correctamente en Supabase.");
+            alert("Presupuesto creado desde el odontograma correctamente.");
         } catch (errorActual) {
             const mensaje =
                 errorActual instanceof Error
@@ -1443,10 +1443,10 @@ export default function OdontogramaPage() {
             <section className="mb-4 flex flex-col gap-3 rounded-2xl border border-white bg-white/80 p-4 shadow-sm md:flex-row md:items-center md:justify-between">
                 <div>
                     <p className="text-[11px] font-black uppercase tracking-[0.16em] text-teal-700">
-                        Odontograma conectado a Supabase
+                        Odontograma clínico
                     </p>
                     <p className="mt-1 text-xs font-semibold text-slate-500">
-                        {guardandoOdontograma ? "Guardando cambios del odontograma..." : "Hallazgos, superficies e historial se guardan por paciente en la base de datos."}
+                        {guardandoOdontograma ? "Guardando cambios del odontograma..." : "Registrá hallazgos por pieza dental y convertí el plan en presupuesto."}
                     </p>
                 </div>
 
@@ -1567,7 +1567,7 @@ export default function OdontogramaPage() {
                 </section>
             )}
 
-            <section className="mt-4 grid gap-4 lg:grid-cols-4">
+            <section className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
                 <div className="glass-card rounded-2xl p-5">
                     <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-50 text-emerald-700">
                         <CheckCircle2 className="h-[18px] w-[18px]" />

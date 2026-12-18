@@ -251,7 +251,7 @@ export default function ReciboPage() {
             const mensaje =
                 errorActual instanceof Error
                     ? errorActual.message
-                    : "No se pudo cargar el recibo desde Supabase.";
+                    : "No se pudo cargar el recibo .";
 
             setError(mensaje);
             setVenta(null);
@@ -305,7 +305,7 @@ export default function ReciboPage() {
                     </h1>
 
                     <p className="mx-auto mt-2 max-w-xl text-sm leading-6 text-slate-500">
-                        Consultando la venta real desde Supabase.
+                        Cargando recibo de pago...
                     </p>
                 </section>
             </main>

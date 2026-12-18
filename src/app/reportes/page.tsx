@@ -641,7 +641,7 @@ export default function ReportesPage() {
             const mensaje =
                 errorActual instanceof Error
                     ? errorActual.message
-                    : "No se pudieron cargar los reportes financieros desde Supabase.";
+                    : "No se pudieron cargar los reportes financieros .";
 
             setError(mensaje);
         } finally {
@@ -922,7 +922,7 @@ export default function ReportesPage() {
             <div class="subtitulo">
                 Clínica: ${escaparHTML(configuracion.nombreClinica)} |
                 Período: ${escaparHTML(mesSeleccionado)} |
-                Fuente: Supabase |
+                Clínica |
                 Generado: ${escaparHTML(fechaHoyLocal())}
             </div>
         `;
@@ -1215,7 +1215,7 @@ export default function ReportesPage() {
                             Panel financiero del período
                         </h3>
                         <p className="mono mt-0.5 text-[10px] text-slate-400">
-                            Ventas, gastos, cuentas por cobrar y cierres desde Supabase
+                            Resumen consolidado de ventas, gastos, cartera y cierres
                         </p>
                     </div>
 
@@ -1248,7 +1248,7 @@ export default function ReportesPage() {
                 </div>
             </section>
 
-            <section className="mt-4 grid gap-4 lg:grid-cols-4">
+            <section className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
                 <div className="glass-card rounded-2xl p-5">
                     <div className="flex items-start justify-between">
                         <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-50 text-emerald-700">
@@ -1489,7 +1489,7 @@ export default function ReportesPage() {
                                 Ventas del período
                             </h3>
                             <p className="mono mt-0.5 text-[10px] text-slate-400">
-                                Historial filtrado por mes desde Supabase
+                                Movimientos del mes seleccionado
                             </p>
 
                             <div className="mt-4 flex items-center gap-3 rounded-2xl border border-slate-200 bg-white px-4 py-3">
@@ -1573,7 +1573,7 @@ export default function ReportesPage() {
                                                 className="px-6 py-10 text-center text-[12px] text-slate-400"
                                             >
                                                 {cargando
-                                                    ? "Cargando ventas desde Supabase..."
+                                                    ? "Cargando movimientos..."
                                                     : "No hay ventas para este período o búsqueda."}
                                             </td>
                                         </tr>
@@ -1667,7 +1667,7 @@ export default function ReportesPage() {
                                 Compras y proveedores
                             </h3>
                             <p className="mono mt-0.5 text-[10px] text-slate-400">
-                                Compras y cuentas por pagar desde Supabase
+                                Compras a proveedores y saldos por pagar
                             </p>
                         </div>
 
@@ -1709,7 +1709,7 @@ export default function ReportesPage() {
                                 Inventario financiero
                             </h3>
                             <p className="mono mt-0.5 text-[10px] text-slate-400">
-                                Inventario real leído desde Supabase
+                                Valorización actual del inventario
                             </p>
                         </div>
 
@@ -1757,7 +1757,7 @@ export default function ReportesPage() {
                                 Cierres de caja
                             </h3>
                             <p className="mono mt-0.5 text-[10px] text-slate-400">
-                                Control del período desde Supabase
+                                Resumen de cierres del período
                             </p>
                         </div>
 

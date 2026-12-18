@@ -242,7 +242,7 @@ export default function OrdenEstudioPage() {
             const mensaje =
                 errorActual instanceof Error
                     ? errorActual.message
-                    : "No se pudo cargar la orden de estudio desde Supabase.";
+                    : "No se pudo cargar la orden de estudio .";
 
             setError(mensaje);
         } finally {
@@ -315,8 +315,8 @@ export default function OrdenEstudioPage() {
 
             alert(
                 ordenSeleccionadaId
-                    ? "Orden actualizada correctamente en Supabase."
-                    : "Orden creada correctamente en Supabase."
+                    ? "Orden de estudio actualizada correctamente."
+                    : "Orden de estudio creada correctamente."
             );
         } catch (errorActual) {
             const mensaje =
@@ -490,7 +490,7 @@ export default function OrdenEstudioPage() {
             <section className="no-print mx-auto mb-4 flex max-w-5xl flex-col gap-3 rounded-2xl border border-white bg-white/80 p-4 shadow-sm md:flex-row md:items-center md:justify-between">
                 <div>
                     <p className="text-[11px] font-black uppercase tracking-[0.16em] text-teal-700">
-                        Órdenes de estudio conectadas a Supabase
+                        Órdenes de estudio
                     </p>
                     <p className="mt-1 text-xs font-semibold text-slate-500">
                         Se guardan por clínica y paciente, listas para imprimir o consultar después.
@@ -586,7 +586,7 @@ export default function OrdenEstudioPage() {
                                 Completar orden antes de imprimir
                             </h2>
                             <p className="mt-1 text-xs text-slate-400">
-                                Guardá la orden en Supabase antes o después de imprimirla.
+                                Guardá la orden en el expediente antes o después de imprimirla.
                             </p>
                         </div>
                     </div>
@@ -785,7 +785,7 @@ export default function OrdenEstudioPage() {
                                 </h4>
                                 <p className="mt-1 text-xs text-slate-400">
                                     {cargando
-                                        ? "Consultando órdenes desde Supabase."
+                                        ? "Cargando órdenes de estudio..."
                                         : "Creá una nueva orden o limpiá la búsqueda."}
                                 </p>
                             </div>

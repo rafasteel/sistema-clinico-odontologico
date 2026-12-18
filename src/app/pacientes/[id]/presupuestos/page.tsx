@@ -194,7 +194,7 @@ export default function PresupuestosPacientePage() {
             setPaciente(pacienteSupabase ? convertirPaciente(pacienteSupabase) : null);
             setPresupuestos(presupuestosSupabase);
         } catch (errorActual) {
-            const mensaje = errorActual instanceof Error ? errorActual.message : "No se pudieron cargar los presupuestos desde Supabase.";
+            const mensaje = errorActual instanceof Error ? errorActual.message : "No se pudieron cargar los presupuestos .";
             setError(mensaje);
         } finally {
             setCargando(false);
@@ -464,8 +464,8 @@ export default function PresupuestosPacientePage() {
 
             <section className="mb-4 flex flex-col gap-3 rounded-2xl border border-white bg-white/80 p-4 shadow-sm md:flex-row md:items-center md:justify-between">
                 <div>
-                    <p className="text-[11px] font-black uppercase tracking-[0.16em] text-teal-700">Presupuestos conectados a Supabase</p>
-                    <p className="mt-1 text-xs font-semibold text-slate-500">Los presupuestos se guardan por clínica y paciente en la base de datos.</p>
+                    <p className="text-[11px] font-black uppercase tracking-[0.16em] text-teal-700">Planes y presupuestos</p>
+                    <p className="mt-1 text-xs font-semibold text-slate-500">Creá cotizaciones clínicas y convertilas a cobro en un clic.</p>
                 </div>
                 <button type="button" onClick={cargarDatos} disabled={cargando || guardando} className="flex items-center justify-center gap-2 rounded-xl bg-slate-900 px-4 py-3 text-[12px] font-bold text-white hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-60">
                     <RefreshCcw className={`h-4 w-4 ${cargando ? "animate-spin" : ""}`} /> {cargando ? "Cargando..." : "Recargar"}
@@ -509,7 +509,7 @@ export default function PresupuestosPacientePage() {
                 </div>
             </section>
 
-            <section className="mt-4 grid gap-4 lg:grid-cols-4">
+            <section className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
                 <div className="glass-card rounded-2xl p-5"><FileText className="h-5 w-5 text-blue-700" /><h3 className="mt-4 text-[30px] font-black text-slate-800">{presupuestosPaciente.length}</h3><p className="text-xs font-semibold text-slate-500">Registrados</p></div>
                 <div className="glass-card rounded-2xl p-5"><WalletCards className="h-5 w-5 text-amber-700" /><h3 className="mt-4 text-[22px] font-black text-slate-800">{formatoMoneda(totalPendiente, configuracion.simboloMoneda)}</h3><p className="text-xs font-semibold text-slate-500">Pendiente</p></div>
                 <div className="glass-card rounded-2xl p-5"><CheckCircle2 className="h-5 w-5 text-emerald-700" /><h3 className="mt-4 text-[30px] font-black text-slate-800">{aprobados.length}</h3><p className="text-xs font-semibold text-slate-500">Aprobados</p></div>
@@ -571,7 +571,7 @@ export default function PresupuestosPacientePage() {
                             );
                         })}
 
-                        {presupuestosFiltrados.length === 0 && (<div className="rounded-3xl border border-dashed border-slate-300 bg-white/70 p-10 text-center"><ClipboardList className="mx-auto h-10 w-10 text-slate-300" /><h4 className="mt-3 text-sm font-black text-slate-700">{cargando ? "Cargando presupuestos..." : "No hay presupuestos con ese filtro"}</h4><p className="mt-1 text-xs text-slate-400">{cargando ? "Consultando datos desde Supabase." : "Cambiá el filtro, limpiá la búsqueda o creá un nuevo presupuesto."}</p></div>)}
+                        {presupuestosFiltrados.length === 0 && (<div className="rounded-3xl border border-dashed border-slate-300 bg-white/70 p-10 text-center"><ClipboardList className="mx-auto h-10 w-10 text-slate-300" /><h4 className="mt-3 text-sm font-black text-slate-700">{cargando ? "Cargando presupuestos..." : "No hay presupuestos con ese filtro"}</h4><p className="mt-1 text-xs text-slate-400">{cargando ? "Cargando información..." : "Cambiá el filtro, limpiá la búsqueda o creá un nuevo presupuesto."}</p></div>)}
                     </div>
 
                     <aside className="space-y-4">

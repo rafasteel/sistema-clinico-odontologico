@@ -250,7 +250,7 @@ export default function EstadoCuentaPacientePage() {
             const mensaje =
                 errorActual instanceof Error
                     ? errorActual.message
-                    : "No se pudo cargar el estado de cuenta desde Supabase.";
+                    : "No se pudo cargar el estado de cuenta .";
 
             setError(mensaje);
             setPaciente(null);
@@ -332,7 +332,7 @@ export default function EstadoCuentaPacientePage() {
                     </h1>
 
                     <p className="mx-auto mt-2 max-w-xl text-sm leading-6 text-slate-500">
-                        Consultando paciente, cuentas y abonos desde Supabase.
+                        Cargando estado de cuenta...
                     </p>
                 </section>
             </main>

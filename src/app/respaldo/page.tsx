@@ -132,7 +132,7 @@ export default function RespaldoPage() {
             const mensaje =
                 errorActual instanceof Error
                     ? errorActual.message
-                    : "No se pudo cargar el estado de respaldo desde Supabase.";
+                    : "No se pudo cargar el estado de respaldo .";
 
             setError(mensaje);
             setItems([]);
@@ -200,7 +200,7 @@ export default function RespaldoPage() {
             setItems(resultado.respaldo.items);
             setErroresLectura(resultado.errores);
 
-            alert("Respaldo Supabase generado correctamente.");
+            alert("Copia de seguridad generada correctamente.");
         } catch (errorActual) {
             const mensaje =
                 errorActual instanceof Error
@@ -316,7 +316,7 @@ export default function RespaldoPage() {
             <section className="mb-4 flex flex-col gap-3 rounded-2xl border border-white bg-white/80 p-4 shadow-sm md:flex-row md:items-center md:justify-between">
                 <div>
                     <p className="text-[11px] font-black uppercase tracking-[0.16em] text-teal-700">
-                        Respaldo conectado a Supabase
+                        Copia de seguridad
                     </p>
                     <p className="mt-1 text-xs font-semibold text-slate-500">
                         Copia todas las tablas de la clínica y sus documentos desde una instantánea fija, sin cortar resultados por el límite del API.
@@ -333,7 +333,7 @@ export default function RespaldoPage() {
                 </button>
             </section>
 
-            <section className="grid gap-4 lg:grid-cols-4">
+            <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
                 <div className="glass-card rounded-2xl p-5">
                     <div className="flex items-start justify-between">
                         <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-teal-50 text-teal-700">
@@ -419,7 +419,7 @@ export default function RespaldoPage() {
                         </h3>
 
                         <p className="mt-2 text-sm leading-6 text-white/55">
-                            Descarga un archivo JSON con la información actual de Supabase:
+                            Descargá un respaldo completo en formato JSON con toda la información de tu clínica:
                             pacientes, agenda, caja, gastos, inventario, proveedores, documentos,
                             odontograma, presupuestos, órdenes de estudio, auditoría y configuración.
                         </p>
@@ -459,7 +459,7 @@ export default function RespaldoPage() {
                                     Seleccionar archivo JSON
                                 </span>
                                 <span className="mt-1 text-xs text-slate-400">
-                                    Debe ser un respaldo Supabase del Sistema Clínico
+                                    Debe ser un archivo de respaldo válido del Sistema Clínico
                                 </span>
 
                                 <input
@@ -531,7 +531,7 @@ export default function RespaldoPage() {
                                     Recuperación controlada
                                 </h3>
                                 <p className="mt-1 text-xs leading-5 text-red-700">
-                                    El archivo puede ensayarse en una base aislada siguiendo la guía de recuperación. Restaurar la base, Storage y los accesos requiere el procedimiento administrativo; verificar un archivo aquí no reemplaza datos de la clínica.
+                                    El archivo puede ensayarse en una base aislada siguiendo la guía de recuperación. Restaurar los datos, documentos y accesos requiere el procedimiento administrativo; verificar un archivo aquí no reemplaza datos de la clínica.
                                 </p>
                             </div>
                         </div>
@@ -544,7 +544,7 @@ export default function RespaldoPage() {
                             <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
                                 <div>
                                     <h3 className="text-[16px] font-bold text-slate-800">
-                                        Estado de datos Supabase
+                                        Resumen de registros incluidos
                                     </h3>
                                     <p className="mono mt-0.5 text-[10px] text-slate-400">
                                         Tablas incluidas en el respaldo
@@ -625,7 +625,7 @@ export default function RespaldoPage() {
                                         </h4>
                                         <p className="mt-1 text-xs text-slate-400">
                                             {cargando
-                                                ? "Consultando Supabase."
+                                                ? "Cargando información de respaldo..."
                                                 : "Cuando registres información, aparecerá aquí."}
                                         </p>
                                     </div>
@@ -640,7 +640,7 @@ export default function RespaldoPage() {
                                 Historial de respaldos
                             </h3>
                             <p className="mono mt-0.5 text-[10px] text-slate-400">
-                                Últimos respaldos registrados en Supabase
+                                Historial de respaldos generados
                             </p>
                         </div>
 
@@ -723,7 +723,7 @@ export default function RespaldoPage() {
                             Importante
                         </h3>
                         <p className="mt-1 text-xs leading-5 text-amber-700">
-                            El JSON incluye datos y archivos de Storage con huellas SHA-256. Las contraseñas y sesiones de Auth se recuperan por separado siguiendo el procedimiento del proyecto.
+                            El archivo incluye registros y documentos verificados con SHA-256. Las credenciales de acceso se gestionan de forma independiente por seguridad.
                         </p>
                     </div>
                 </div>

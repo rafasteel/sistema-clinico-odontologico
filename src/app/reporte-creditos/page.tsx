@@ -357,7 +357,7 @@ export default function ReporteCreditosPage() {
             const mensaje =
                 errorActual instanceof Error
                     ? errorActual.message
-                    : "No se pudo cargar el reporte de créditos desde Supabase.";
+                    : "No se pudo cargar el reporte de créditos .";
 
             setError(mensaje);
         } finally {
@@ -634,10 +634,10 @@ export default function ReporteCreditosPage() {
                 <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
                     <div>
                         <p className="text-[11px] font-black uppercase tracking-[0.16em] text-teal-700">
-                            Reporte conectado a Supabase
+                            Cartera y créditos
                         </p>
                         <p className="mt-1 text-xs font-semibold text-slate-500">
-                            Cuentas por cobrar, ventas, abonos y pacientes se leen desde la base de datos.
+                            Seguimiento de saldos pendientes, mora y recuperación de cartera.
                         </p>
                     </div>
 
@@ -655,7 +655,7 @@ export default function ReporteCreditosPage() {
                         Reporte de créditos
                     </h2>
                     <p className="mt-1 text-sm text-slate-500">
-                        Analiza cuentas por cobrar, cartera vencida y recuperación de pagos desde Supabase.
+                        Analizá cuentas por cobrar, cartera vencida y recuperación de pagos.
                     </p>
                 </div>
 
@@ -753,7 +753,7 @@ export default function ReporteCreditosPage() {
                 </section>
             )}
 
-            <section className="mt-4 grid gap-4 lg:grid-cols-4">
+            <section className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
                 <div className="glass-card rounded-2xl p-5">
                     <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-blue-50 text-blue-700">
                         <FileText className="h-[18px] w-[18px]" />
@@ -1128,7 +1128,7 @@ export default function ReporteCreditosPage() {
                                         </h4>
                                         <p className="mt-1 text-xs text-slate-400">
                                             {cargando
-                                                ? "Cargando créditos desde Supabase..."
+                                                ? "Cargando cartera de créditos..."
                                                 : "No hay créditos que coincidan con los filtros actuales."}
                                         </p>
                                     </div>

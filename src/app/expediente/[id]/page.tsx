@@ -572,7 +572,7 @@ export default function ExpedientePacientePage() {
             const mensaje =
                 errorActual instanceof Error
                     ? errorActual.message
-                    : "No se pudo cargar el expediente desde Supabase.";
+                    : "No se pudo cargar el expediente .";
 
             setError(mensaje);
         } finally {
@@ -791,7 +791,7 @@ export default function ExpedientePacientePage() {
             <section className="no-print mx-auto mb-4 flex max-w-5xl flex-col gap-3 rounded-2xl border border-white bg-white/80 p-4 shadow-sm md:flex-row md:items-center md:justify-between">
                 <div>
                     <p className="text-[11px] font-black uppercase tracking-[0.16em] text-teal-700">
-                        Expediente conectado a Supabase
+                        Expediente clínico integral
                     </p>
                     <p className="mt-1 text-xs font-semibold text-slate-500">
                         Integra paciente, notas, tratamientos, recetas, citas, odontograma, presupuestos, documentos y finanzas reales.
@@ -861,7 +861,7 @@ export default function ExpedientePacientePage() {
                         Cargando expediente...
                     </h1>
                     <p className="mt-2 text-sm text-slate-500">
-                        Consultando la información clínica desde Supabase.
+                        Cargando expediente clínico...
                     </p>
                 </section>
             ) : (
@@ -1653,7 +1653,7 @@ export default function ExpedientePacientePage() {
                             </p>
 
                             <p className="print-small mt-1 border-l-2 border-slate-400 pl-2 text-[10px] leading-4 text-slate-600">
-                                Expediente generado con la información registrada en Supabase
+                                Expediente generado desde el Sistema Clínico Odontológico
                                 al momento de emisión. Validar contra documentos clínicos y
                                 comprobantes cuando corresponda.
                             </p>

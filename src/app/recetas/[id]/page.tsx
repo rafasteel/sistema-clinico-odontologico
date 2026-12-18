@@ -261,7 +261,7 @@ export default function RecetaImprimiblePage() {
             const mensaje =
                 errorActual instanceof Error
                     ? errorActual.message
-                    : "No se pudo cargar la receta desde Supabase.";
+                    : "No se pudo cargar la receta .";
 
             setError(mensaje);
             setReceta(null);
@@ -290,7 +290,7 @@ export default function RecetaImprimiblePage() {
                     </h1>
 
                     <p className="mx-auto mt-2 max-w-xl text-sm leading-6 text-slate-500">
-                        Consultando la receta y el paciente desde Supabase.
+                        Cargando receta médica...
                     </p>
                 </section>
             </main>
@@ -311,7 +311,7 @@ export default function RecetaImprimiblePage() {
 
                     <p className="mx-auto mt-2 max-w-xl text-sm leading-6 text-slate-500">
                         {error ||
-                            `No encontramos la receta solicitada en Supabase. ID consultado: ${recetaId}`}
+                            `No encontramos la receta solicitada. ID consultado: ${recetaId}`}
                     </p>
 
                     <div className="mt-6 flex flex-wrap justify-center gap-2">
@@ -441,10 +441,10 @@ export default function RecetaImprimiblePage() {
 
             <section className="no-print mx-auto mb-4 max-w-4xl rounded-2xl border border-teal-100 bg-teal-50 p-4">
                 <p className="text-xs font-black uppercase tracking-[0.16em] text-teal-700">
-                    Receta conectada a Supabase
+                    Receta médica
                 </p>
                 <p className="mt-1 text-xs font-semibold text-teal-700">
-                    La receta, el paciente y la configuración se consultan desde la base real de la clínica.
+                    Documento clínico listo para imprimir o entregar.
                 </p>
             </section>
 

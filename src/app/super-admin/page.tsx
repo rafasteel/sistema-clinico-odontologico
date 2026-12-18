@@ -18,7 +18,6 @@ import {
     Plus,
     RefreshCcw,
     ShieldCheck,
-    Stethoscope,
     Trash2,
     Unlock,
     Users,
@@ -677,7 +676,7 @@ Para confirmar escribí: ELIMINAR`
                         Cargando SUPER_ADMIN
                     </h1>
                     <p className="mt-2 text-sm text-slate-500">
-                        Validando permisos y cargando datos de Supabase...
+                        Cargando panel de administración global...
                     </p>
                 </div>
             </main>
@@ -758,7 +757,7 @@ Para confirmar escribí: ELIMINAR`
                     </div>
                 )}
 
-                <section className="mt-4 grid gap-4 lg:grid-cols-4">
+                <section className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
                     <div className="glass-card rounded-3xl p-5">
                         <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-teal-50 text-teal-700">
                             <Building2 className="h-5 w-5" />
@@ -1054,21 +1053,6 @@ Para confirmar escribí: ELIMINAR`
                         </div>
                     </div>
                 </section>
-
-                <section className="mt-4 rounded-3xl border border-amber-100 bg-amber-50 p-5">
-                    <div className="flex items-start gap-3">
-                        <Stethoscope className="mt-0.5 h-5 w-5 shrink-0 text-amber-700" />
-                        <div>
-                            <h3 className="text-sm font-black text-amber-800">
-                                Siguiente mejora
-                            </h3>
-                            <p className="mt-1 text-xs leading-5 text-amber-700">
-                                Las clínicas suspendidas o canceladas quedan bloqueadas por licencia.
-                                Usá eliminar solo cuando querás cancelar una clínica y conservar su historial.
-                            </p>
-                        </div>
-                    </div>
-                </section>
             </section>
 
             {modalClinicaAbierto && (
@@ -1320,7 +1304,7 @@ Para confirmar escribí: ELIMINAR`
                                                 </div>
                                                 <div>
                                                     <label className="mb-1 block text-[11px] font-bold text-teal-800">
-                                                        Storage MB (auto)
+                                                        Almacenamiento MB (auto)
                                                     </label>
                                                     <input
                                                         type="number"

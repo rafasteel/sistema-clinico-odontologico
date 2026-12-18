@@ -708,7 +708,7 @@ export default function BusquedaGlobalPage() {
             const mensaje =
                 errorActual instanceof Error
                     ? errorActual.message
-                    : "No se pudo cargar la búsqueda global desde Supabase.";
+                    : "No se pudo cargar la búsqueda global .";
 
             setError(mensaje);
         } finally {
@@ -990,10 +990,10 @@ export default function BusquedaGlobalPage() {
             <section className="mb-4 flex flex-col gap-3 rounded-2xl border border-white bg-white/80 p-4 shadow-sm md:flex-row md:items-center md:justify-between">
                 <div>
                     <p className="text-[11px] font-black uppercase tracking-[0.16em] text-teal-700">
-                        Búsqueda conectada a Supabase
+                        Búsqueda unificada
                     </p>
                     <p className="mt-1 text-xs font-semibold text-slate-500">
-                        Pacientes, citas, historial clínico, ventas, cuentas, doctores, servicios, inventario y proveedores se leen desde la base de datos.
+                        Encontrá rápido pacientes, citas, expedientes, ventas, productos y proveedores.
                     </p>
                 </div>
 
@@ -1035,7 +1035,7 @@ export default function BusquedaGlobalPage() {
 
                         <p className="mt-2 text-sm text-white/50">
                             {cargando
-                                ? "Cargando resultados desde Supabase..."
+                                ? "Buscando en la clínica..."
                                 : "Resultados disponibles para buscar."}
                         </p>
                     </div>
@@ -1216,7 +1216,7 @@ export default function BusquedaGlobalPage() {
                                 </h4>
                                 <p className="mt-1 text-xs text-slate-400">
                                     {cargando
-                                        ? "Estamos consultando Supabase."
+                                        ? "Buscando coincidencias..."
                                         : "Probá buscando por nombre, cédula, teléfono, medicamento, documento, tratamiento, producto, proveedor o concepto de venta."}
                                 </p>
                             </div>

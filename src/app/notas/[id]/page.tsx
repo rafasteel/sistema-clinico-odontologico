@@ -251,7 +251,7 @@ export default function NotaClinicaImprimiblePage() {
             const mensaje =
                 errorActual instanceof Error
                     ? errorActual.message
-                    : "No se pudo cargar la nota clínica desde Supabase.";
+                    : "No se pudo cargar la nota clínica .";
 
             setError(mensaje);
             setNota(null);
@@ -280,7 +280,7 @@ export default function NotaClinicaImprimiblePage() {
                     </h1>
 
                     <p className="mx-auto mt-2 max-w-xl text-sm leading-6 text-slate-500">
-                        Consultando la nota clínica y el paciente desde Supabase.
+                        Cargando nota clínica...
                     </p>
                 </section>
             </main>
@@ -301,7 +301,7 @@ export default function NotaClinicaImprimiblePage() {
 
                     <p className="mx-auto mt-2 max-w-xl text-sm leading-6 text-slate-500">
                         {error ||
-                            `No encontramos la nota clínica solicitada en Supabase. ID consultado: ${notaId}`}
+                            `No encontramos la nota clínica solicitada. ID consultado: ${notaId}`}
                     </p>
 
                     <div className="mt-6 flex flex-wrap justify-center gap-2">
@@ -434,10 +434,10 @@ export default function NotaClinicaImprimiblePage() {
 
             <section className="no-print mx-auto mb-4 max-w-4xl rounded-2xl border border-teal-100 bg-teal-50 p-4">
                 <p className="text-xs font-black uppercase tracking-[0.16em] text-teal-700">
-                    Nota clínica conectada a Supabase
+                    Nota clínica
                 </p>
                 <p className="mt-1 text-xs font-semibold text-teal-700">
-                    La nota clínica, el paciente y la configuración se consultan desde la base real de la clínica.
+                    Registro clínico listo para consulta o impresión.
                 </p>
             </section>
 

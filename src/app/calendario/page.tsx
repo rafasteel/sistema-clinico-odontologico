@@ -218,7 +218,7 @@ export default function CalendarioPage() {
             const mensaje =
                 errorActual instanceof Error
                     ? errorActual.message
-                    : "No se pudieron cargar las citas desde Supabase.";
+                    : "No se pudieron cargar las citas .";
 
             setError(mensaje);
         } finally {
@@ -331,7 +331,7 @@ export default function CalendarioPage() {
                             </p>
 
                             <p className="mt-2 text-xs font-semibold text-teal-700">
-                                Calendario conectado a Supabase.
+                                Calendario de citas y horarios.
                             </p>
                         </div>
 
@@ -406,7 +406,7 @@ export default function CalendarioPage() {
                     <div className="border-b border-teal-100 bg-teal-50 px-6 py-4">
                         <p className="flex items-center gap-2 text-xs font-black text-teal-700">
                             <Activity className="h-4 w-4 animate-pulse" />
-                            Cargando citas desde Supabase...
+                            Cargando calendario...
                         </p>
                     </div>
                 )}
@@ -613,7 +613,7 @@ export default function CalendarioPage() {
                                             Calendario conectado
                                         </h4>
                                         <p className="mt-1 text-xs leading-5 text-blue-700">
-                                            Esta vista lee las citas reales guardadas en Supabase y
+                                            Visualizá las citas programadas por día o mes y
                                             se actualiza con el botón Recargar.
                                         </p>
                                     </div>

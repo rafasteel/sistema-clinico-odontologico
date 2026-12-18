@@ -302,7 +302,7 @@ export default function CierreCajaPage() {
             const mensaje =
                 errorActual instanceof Error
                     ? errorActual.message
-                    : "No se pudo cargar el cierre de caja desde Supabase.";
+                    : "No se pudo cargar el cierre de caja .";
             setError(mensaje);
         } finally {
             if (solicitudActual === solicitudCargaRef.current) setCargando(false);
@@ -495,8 +495,8 @@ export default function CierreCajaPage() {
 
             <section className="print:hidden mb-4 flex flex-col gap-3 rounded-2xl border border-white bg-white/80 p-4 shadow-sm md:flex-row md:items-center md:justify-between">
                 <div>
-                    <p className="text-[11px] font-black uppercase tracking-[0.16em] text-teal-700">Cierre conectado a Supabase</p>
-                    <p className="mt-1 text-xs font-semibold text-slate-500">Ventas, gastos y cierres se leen desde Supabase.</p>
+                    <p className="text-[11px] font-black uppercase tracking-[0.16em] text-teal-700">Cierre y arqueo de caja</p>
+                    <p className="mt-1 text-xs font-semibold text-slate-500">Control diario de ingresos, egresos y saldo en efectivo.</p>
                 </div>
                 <button
                     type="button"
@@ -685,7 +685,7 @@ export default function CierreCajaPage() {
                     </div>
 
                     <ListaSimple titulo="Ventas del día" vacio="No hay ventas activas en esta fecha." icono="venta">
-                        {cargando && <p className="rounded-2xl border border-teal-100 bg-teal-50 p-6 text-center text-xs font-bold text-teal-700">Cargando ventas desde Supabase...</p>}
+                        {cargando && <p className="rounded-2xl border border-teal-100 bg-teal-50 p-6 text-center text-xs font-bold text-teal-700">Cargando movimientos...</p>}
                         {!cargando && ventasDia.map((venta) => (
                             <div key={venta.id} className="rounded-2xl border border-slate-100 bg-white p-4 shadow-sm">
                                 <div className="flex items-start justify-between gap-3">

@@ -263,7 +263,7 @@ export default function TratamientoImprimiblePage() {
             const mensaje =
                 errorActual instanceof Error
                     ? errorActual.message
-                    : "No se pudo cargar el tratamiento desde Supabase.";
+                    : "No se pudo cargar el tratamiento .";
 
             setError(mensaje);
             setTratamiento(null);
@@ -292,7 +292,7 @@ export default function TratamientoImprimiblePage() {
                     </h1>
 
                     <p className="mx-auto mt-2 max-w-xl text-sm leading-6 text-slate-500">
-                        Consultando el tratamiento y el paciente desde Supabase.
+                        Cargando detalle del tratamiento...
                     </p>
                 </section>
             </main>
@@ -313,7 +313,7 @@ export default function TratamientoImprimiblePage() {
 
                     <p className="mx-auto mt-2 max-w-xl text-sm leading-6 text-slate-500">
                         {error ||
-                            `No encontramos el tratamiento solicitado en Supabase. ID consultado: ${tratamientoId}`}
+                            `No encontramos el tratamiento solicitado. ID consultado: ${tratamientoId}`}
                     </p>
 
                     <div className="mt-6 flex flex-wrap justify-center gap-2">
@@ -449,10 +449,10 @@ export default function TratamientoImprimiblePage() {
 
             <section className="no-print mx-auto mb-4 max-w-4xl rounded-2xl border border-teal-100 bg-teal-50 p-4">
                 <p className="text-xs font-black uppercase tracking-[0.16em] text-teal-700">
-                    Tratamiento conectado a Supabase
+                    Detalle del tratamiento
                 </p>
                 <p className="mt-1 text-xs font-semibold text-teal-700">
-                    El tratamiento, el paciente y la configuración se consultan desde la base real de la clínica.
+                    Seguimiento clínico y financiero del tratamiento.
                 </p>
             </section>
 

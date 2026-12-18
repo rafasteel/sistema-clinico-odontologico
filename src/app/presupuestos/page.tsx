@@ -272,7 +272,7 @@ export default function PresupuestosPage() {
                 </section>
             )}
 
-            <section className="grid gap-4 lg:grid-cols-4">
+            <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
                 <div className="glass-card rounded-3xl p-5">
                     <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-blue-50 text-blue-700">
                         <FileText className="h-5 w-5" />

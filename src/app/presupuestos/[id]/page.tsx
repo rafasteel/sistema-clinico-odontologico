@@ -112,7 +112,7 @@ export default function PresupuestoImprimiblePage() {
             setPresupuesto(presupuestoSupabase);
             setPaciente(pacienteSupabase ? convertirPaciente(pacienteSupabase) : null);
         } catch (errorActual) {
-            const mensaje = errorActual instanceof Error ? errorActual.message : "No se pudo cargar el presupuesto desde Supabase.";
+            const mensaje = errorActual instanceof Error ? errorActual.message : "No se pudo cargar el presupuesto .";
             setError(mensaje);
             setPresupuesto(null);
             setPaciente(null);
@@ -142,7 +142,7 @@ export default function PresupuestoImprimiblePage() {
                     </div>
                     <h1 className="mt-5 text-2xl font-black text-slate-900">{cargando ? "Cargando presupuesto..." : "Presupuesto no encontrado"}</h1>
                     <p className="mx-auto mt-2 max-w-xl text-sm leading-6 text-slate-500">
-                        {error || (cargando ? "Consultando datos desde Supabase." : "No encontramos el presupuesto solicitado. Puede que haya sido eliminado o que el enlace no sea válido.")}
+                        {error || (cargando ? "Cargando información..." : "No encontramos el presupuesto solicitado. Puede que haya sido eliminado o que el enlace no sea válido.")}
                     </p>
                     <div className="mt-6 flex flex-wrap justify-center gap-2">
                         <Link href="/pacientes" className="inline-flex items-center gap-2 rounded-2xl bg-slate-900 px-5 py-3 text-sm font-bold text-white hover:bg-slate-800">

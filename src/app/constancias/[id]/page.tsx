@@ -362,7 +362,7 @@ export default function ConstanciaAtencionPage() {
             const mensaje =
                 errorActual instanceof Error
                     ? errorActual.message
-                    : "No se pudo cargar la constancia desde Supabase.";
+                    : "No se pudo cargar la constancia .";
 
             setError(mensaje);
             setPaciente(null);
@@ -390,7 +390,7 @@ export default function ConstanciaAtencionPage() {
                     </h1>
 
                     <p className="mx-auto mt-2 max-w-xl text-sm leading-6 text-slate-500">
-                        Consultando paciente, citas y notas clínicas desde Supabase.
+                        Cargando información clínica del paciente...
                     </p>
                 </section>
             </main>
@@ -410,7 +410,7 @@ export default function ConstanciaAtencionPage() {
                     </h1>
 
                     <p className="mx-auto mt-2 max-w-xl text-sm leading-6 text-slate-500">
-                        {error || `No encontramos el paciente solicitado en Supabase. ID consultado: ${pacienteId}`}
+                        {error || `No encontramos el paciente solicitado. ID consultado: ${pacienteId}`}
                     </p>
 
                     <div className="mt-6 flex flex-wrap justify-center gap-2">
@@ -534,10 +534,10 @@ export default function ConstanciaAtencionPage() {
 
             <section className="no-print mx-auto mb-4 max-w-4xl rounded-2xl border border-teal-100 bg-teal-50 p-4">
                 <p className="text-xs font-black uppercase tracking-[0.16em] text-teal-700">
-                    Constancia conectada a Supabase
+                    Constancia médica
                 </p>
                 <p className="mt-1 text-xs font-semibold text-teal-700">
-                    Los datos del paciente, citas y notas clínicas se leen desde la base real de la clínica.
+                    Comprobante clínico listo para imprimir o entregar al paciente.
                 </p>
             </section>
 

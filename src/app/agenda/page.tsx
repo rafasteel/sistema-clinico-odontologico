@@ -440,7 +440,7 @@ export default function AgendaPage() {
             const mensaje =
                 errorActual instanceof Error
                     ? errorActual.message
-                    : "No se pudo cargar la agenda desde Supabase.";
+                    : "No se pudo cargar la agenda .";
 
             setError(mensaje);
         } finally {
@@ -877,10 +877,10 @@ export default function AgendaPage() {
             <section className="mb-4 flex flex-col gap-3 rounded-2xl border border-white bg-white/80 p-4 shadow-sm md:flex-row md:items-center md:justify-between">
                 <div>
                     <p className="text-[11px] font-black uppercase tracking-[0.16em] text-teal-700">
-                        Agenda conectada a Supabase
+                        Control de citas
                     </p>
                     <p className="mt-1 text-xs font-semibold text-slate-500">
-                        Pacientes, doctores, servicios y citas ya se leen desde la base de datos.
+                        Programación de turnos, sillones y recordatorios.
                     </p>
                 </div>
 
@@ -918,7 +918,7 @@ export default function AgendaPage() {
                 </div>
             </section>
 
-            <section className="grid gap-4 lg:grid-cols-4">
+            <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
                 <div className="glass-card rounded-2xl p-5">
                     <div className="flex items-start justify-between">
                         <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-teal-50 text-teal-700">
@@ -1405,7 +1405,7 @@ export default function AgendaPage() {
                                 <div className="rounded-3xl border border-teal-100 bg-teal-50 p-8 text-center">
                                     <Activity className="mx-auto h-8 w-8 animate-pulse text-teal-700" />
                                     <p className="mt-3 text-xs font-bold text-teal-700">
-                                        Cargando agenda desde Supabase...
+                                        Cargando agenda...
                                     </p>
                                 </div>
                             )}

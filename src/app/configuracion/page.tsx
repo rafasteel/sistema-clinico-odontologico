@@ -162,7 +162,7 @@ export default function ConfiguracionPage() {
             const mensaje =
                 errorActual instanceof Error
                     ? errorActual.message
-                    : "No se pudo cargar la configuración desde Supabase.";
+                    : "No se pudo cargar la configuración .";
 
             setError(mensaje);
 
@@ -429,12 +429,12 @@ export default function ConfiguracionPage() {
             setFormulario(convertirAFormulario(configuracionGuardada));
             setGuardado(true);
 
-            alert("Configuración guardada correctamente en Supabase.");
+            alert("Configuración guardada correctamente.");
         } catch (errorActual) {
             const mensaje =
                 errorActual instanceof Error
                     ? errorActual.message
-                    : "No se pudo guardar la configuración en Supabase.";
+                    : "No se pudo guardar la configuración.";
 
             setError(mensaje);
             alert(mensaje);
@@ -465,12 +465,12 @@ export default function ConfiguracionPage() {
             setNuevoPOS(formularioPOSVacio);
             setGuardado(true);
 
-            alert("Configuración predeterminada restaurada en Supabase.");
+            alert("Configuración predeterminada restaurada.");
         } catch (errorActual) {
             const mensaje =
                 errorActual instanceof Error
                     ? errorActual.message
-                    : "No se pudo restaurar la configuración en Supabase.";
+                    : "No se pudo restaurar la configuración.";
 
             setError(mensaje);
             alert(mensaje);
@@ -556,10 +556,10 @@ export default function ConfiguracionPage() {
             <section className="mb-4 flex flex-col gap-3 rounded-2xl border border-white bg-white/80 p-4 shadow-sm md:flex-row md:items-center md:justify-between">
                 <div>
                     <p className="text-[11px] font-black uppercase tracking-[0.16em] text-teal-700">
-                        Configuración conectada a Supabase
+                        Identidad y parámetros de la clínica
                     </p>
                     <p className="mt-1 text-xs font-semibold text-slate-500">
-                        Los datos de clínica y POS se guardan por clínica en la base de datos.
+                        Personalizá los datos fiscales, logotipo, moneda y terminales POS.
                     </p>
                 </div>
 
@@ -638,7 +638,7 @@ export default function ConfiguracionPage() {
                 </div>
             </section>
 
-            <section className="grid gap-4 lg:grid-cols-4">
+            <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
                 <div className="glass-card rounded-2xl p-5">
                     <div className="flex items-start justify-between">
                         <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-teal-50 text-teal-700">
@@ -707,7 +707,7 @@ export default function ConfiguracionPage() {
                         {guardado ? "Guardado" : "Editable"}
                     </h3>
                     <p className="mt-2 text-[12px] font-semibold text-slate-500">
-                        Configuración Supabase
+                        Datos de la clínica
                     </p>
                 </div>
             </section>
@@ -1115,20 +1115,6 @@ export default function ConfiguracionPage() {
                                 </button>
                             </div>
                         </form>
-                    </div>
-
-                    <div className="rounded-2xl border border-amber-100 bg-amber-50 p-5">
-                        <div className="flex items-start gap-3">
-                            <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-amber-700" />
-                            <div>
-                                <h3 className="text-sm font-black text-amber-800">
-                                    Configuración Supabase
-                                </h3>
-                                <p className="mt-1 text-xs leading-5 text-amber-700">
-                                    Estos datos se guardan en Supabase por clínica. También se sincronizan en este navegador como respaldo para las pantallas que aún usan configuración local.
-                                </p>
-                            </div>
-                        </div>
                     </div>
                 </div>
 

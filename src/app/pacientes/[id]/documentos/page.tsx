@@ -198,7 +198,7 @@ export default function DocumentosPacientePage() {
             const mensaje =
                 errorActual instanceof Error
                     ? errorActual.message
-                    : "No se pudieron cargar los documentos desde Supabase.";
+                    : "No se pudieron cargar los documentos .";
 
             setError(mensaje);
         } finally {
@@ -268,7 +268,7 @@ export default function DocumentosPacientePage() {
             const input = document.getElementById("archivo-documento") as HTMLInputElement | null;
             if (input) input.value = "";
 
-            alert("Documento adjuntado correctamente en Supabase Storage.");
+            alert("Documento adjuntado correctamente al expediente.");
         } catch (errorActual) {
             const mensaje =
                 errorActual instanceof Error
@@ -442,10 +442,10 @@ export default function DocumentosPacientePage() {
             <section className="mb-4 flex flex-col gap-3 rounded-2xl border border-white bg-white/80 p-4 shadow-sm md:flex-row md:items-center md:justify-between">
                 <div>
                     <p className="text-[11px] font-black uppercase tracking-[0.16em] text-teal-700">
-                        Documentos conectados a Supabase Storage
+                        Archivos del expediente
                     </p>
                     <p className="mt-1 text-xs font-semibold text-slate-500">
-                        Los archivos se guardan por clínica y paciente en Storage privado.
+                        Almacenamiento privado de radiografías, fotografías y consentimientos firmados.
                     </p>
                 </div>
 
@@ -673,10 +673,10 @@ export default function DocumentosPacientePage() {
                             <ShieldAlert className="mt-0.5 h-5 w-5 shrink-0 text-emerald-700" />
                             <div>
                                 <h4 className="text-sm font-black text-emerald-800">
-                                    Storage privado
+                                    Archivos protegidos
                                 </h4>
                                 <p className="mt-1 text-xs leading-5 text-emerald-700">
-                                    Los archivos se guardan en Supabase Storage privado. Los enlaces de vista previa son temporales.
+                                    Los archivos se almacenan de forma privada por clínica. Los enlaces de vista previa son temporales.
                                 </p>
                             </div>
                         </div>
@@ -831,7 +831,7 @@ export default function DocumentosPacientePage() {
                                     </h4>
                                     <p className="mt-1 text-xs text-slate-400">
                                         {cargando
-                                            ? "Consultando documentos desde Supabase."
+                                            ? "Cargando documentos del expediente..."
                                             : "Adjuntá radiografías, fotos clínicas, PDFs o documentos del paciente."}
                                     </p>
                                 </div>

@@ -279,7 +279,7 @@ export default function InventarioPage() {
             const mensaje =
                 errorActual instanceof Error
                     ? errorActual.message
-                    : "No se pudo cargar el inventario desde Supabase.";
+                    : "No se pudo cargar el inventario .";
 
             setError(mensaje);
         } finally {
@@ -581,10 +581,10 @@ export default function InventarioPage() {
             <section className="mb-4 flex flex-col gap-3 rounded-2xl border border-white bg-white/80 p-4 shadow-sm md:flex-row md:items-center md:justify-between">
                 <div>
                     <p className="text-[11px] font-black uppercase tracking-[0.16em] text-teal-700">
-                        Inventario conectado a Supabase
+                        Control de insumos y productos
                     </p>
                     <p className="mt-1 text-xs font-semibold text-slate-500">
-                        Productos, stock y movimientos ya se guardan en base de datos.
+                        Existencias, alertas de mínimo y trazabilidad de entradas y salidas.
                     </p>
                 </div>
 
@@ -599,7 +599,7 @@ export default function InventarioPage() {
                 </button>
             </section>
 
-            <section className="grid gap-4 lg:grid-cols-4">
+            <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
                 <div className="glass-card rounded-2xl p-5">
                     <div className="flex items-start justify-between">
                         <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-teal-50 text-teal-700">
@@ -958,7 +958,7 @@ export default function InventarioPage() {
                                             No encontramos productos
                                         </h4>
                                         <p className="mt-1 text-xs text-slate-400">
-                                            {cargando ? "Cargando productos desde Supabase..." : "Probá cambiar filtros o registrar un nuevo producto."}
+                                            {cargando ? "Cargando productos..." : "Probá cambiar filtros o registrar un nuevo producto."}
                                         </p>
                                     </div>
                                 )}
@@ -1425,7 +1425,7 @@ export default function InventarioPage() {
                                         colSpan={8}
                                         className="px-6 py-10 text-center text-[12px] text-slate-400"
                                     >
-                                        {cargando ? "Cargando movimientos desde Supabase..." : "Todavía no hay movimientos de inventario."}
+                                        {cargando ? "Cargando movimientos de inventario..." : "Todavía no hay movimientos de inventario."}
                                     </td>
                                 </tr>
                             )}
@@ -1441,7 +1441,7 @@ export default function InventarioPage() {
                     <div className="relative z-10">
                         <h3 className="text-xl font-black">Conexión con Caja y Venta</h3>
                         <p className="mt-2 max-w-3xl text-sm leading-6 text-white/75">
-                            Los productos activos con precio de venta ya quedan listos en Supabase.
+                            Los productos activos con precio de venta quedan disponibles de inmediato en Caja.
                             En el siguiente paso ajustamos Caja para leer estos productos reales,
                             descontar stock y registrar automáticamente la salida.
                         </p>

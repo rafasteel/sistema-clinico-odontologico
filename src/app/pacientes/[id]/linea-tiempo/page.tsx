@@ -648,7 +648,7 @@ export default function LineaTiempoPacientePage() {
             const mensaje =
                 errorActual instanceof Error
                     ? errorActual.message
-                    : "No se pudo cargar la línea de tiempo desde Supabase.";
+                    : "No se pudo cargar la línea de tiempo .";
 
             setError(mensaje);
         } finally {
@@ -968,7 +968,7 @@ export default function LineaTiempoPacientePage() {
             <section className="mb-4 flex flex-col gap-3 rounded-2xl border border-white bg-white/80 p-4 shadow-sm md:flex-row md:items-center md:justify-between">
                 <div>
                     <p className="text-[11px] font-black uppercase tracking-[0.16em] text-teal-700">
-                        Línea de tiempo conectada a Supabase
+                        Historial cronológico
                     </p>
                     <p className="mt-1 text-xs font-semibold text-slate-500">
                         Integra citas, notas, tratamientos, recetas, odontograma, presupuestos, ventas, abonos, cuentas y documentos reales.
@@ -1054,7 +1054,7 @@ export default function LineaTiempoPacientePage() {
 
                         <p className="mt-2 text-sm text-white/50">
                             {cargando
-                                ? "Cargando actividad desde Supabase..."
+                                ? "Cargando actividad clínica..."
                                 : "Actividad acumulada del expediente."}
                         </p>
                     </div>
@@ -1230,7 +1230,7 @@ export default function LineaTiempoPacientePage() {
                                 </h4>
                                 <p className="mt-1 text-xs text-slate-400">
                                     {cargando
-                                        ? "Consultando la actividad desde Supabase."
+                                        ? "Cargando historial cronológico..."
                                         : "No hay registros que coincidan con la búsqueda o filtro actual."}
                                 </p>
                             </div>

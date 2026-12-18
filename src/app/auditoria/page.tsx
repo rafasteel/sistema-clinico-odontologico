@@ -12,7 +12,6 @@ import {
     Database,
     Download,
     Filter,
-    LockKeyhole,
     Package,
     ReceiptText,
     RefreshCcw,
@@ -208,7 +207,7 @@ export default function AuditoriaPage() {
             const mensaje =
                 errorActual instanceof Error
                     ? errorActual.message
-                    : "No se pudo cargar la auditoría desde Supabase.";
+                    : "No se pudo cargar la auditoría .";
 
             setError(mensaje);
             setEventos([]);
@@ -282,7 +281,7 @@ export default function AuditoriaPage() {
     return (
         <AppShell
             titulo="Auditoría"
-            descripcion="Registro de eventos importantes desde Supabase"
+            descripcion="Registro cronológico de operaciones y cambios en la clínica"
             moduloActivo="Auditoría"
         >
             {error && (
@@ -331,10 +330,10 @@ export default function AuditoriaPage() {
             <section className="mb-4 flex flex-col gap-3 rounded-2xl border border-white bg-white/80 p-4 shadow-sm md:flex-row md:items-center md:justify-between">
                 <div>
                     <p className="text-[11px] font-black uppercase tracking-[0.16em] text-teal-700">
-                        Auditoría conectada a Supabase
+                        Bitácora de actividad
                     </p>
                     <p className="mt-1 text-xs font-semibold text-slate-500">
-                        Combina auditoría real guardada en la tabla auditoria y eventos derivados desde los módulos actuales.
+                        Historial de movimientos clínicos, financieros y administrativos.
                     </p>
                 </div>
 
@@ -348,7 +347,7 @@ export default function AuditoriaPage() {
                 </button>
             </section>
 
-            <section className="grid gap-4 lg:grid-cols-4">
+            <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
                 <div className="glass-card rounded-2xl p-5">
                     <div className="flex items-start justify-between">
                         <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-teal-50 text-teal-700">
@@ -427,7 +426,7 @@ export default function AuditoriaPage() {
                     <ShieldCheck className="mt-0.5 h-5 w-5 shrink-0 text-blue-700" />
                     <div>
                         <h3 className="text-sm font-black text-blue-800">
-                            Auditoría Supabase
+                            Registro de auditoría
                         </h3>
                         <p className="mt-1 text-xs leading-5 text-blue-700">
                             Eventos reales encontrados: {eventosReales}. Los demás eventos son derivados de las tablas actuales para que el historial sea útil mientras vamos agregando registros directos en cada acción.
@@ -640,7 +639,7 @@ export default function AuditoriaPage() {
                                     </h4>
                                     <p className="mt-1 text-xs text-slate-400">
                                         {cargando
-                                            ? "Consultando eventos desde Supabase."
+                                            ? "Cargando historial de eventos..."
                                             : "Probá cambiar el mes, módulo, nivel o búsqueda."}
                                     </p>
                                 </div>
@@ -725,20 +724,6 @@ export default function AuditoriaPage() {
                                     </p>
                                 </div>
                             )}
-                        </div>
-                    </div>
-
-                    <div className="rounded-2xl border border-amber-100 bg-amber-50 p-5">
-                        <div className="flex items-start gap-3">
-                            <LockKeyhole className="mt-0.5 h-5 w-5 shrink-0 text-amber-700" />
-                            <div>
-                                <h3 className="text-sm font-black text-amber-800">
-                                    Registro directo
-                                </h3>
-                                <p className="mt-1 text-xs leading-5 text-amber-700">
-                                    Ya queda listo el helper registrarEventoAuditoriaSupabase para que, después, cada módulo pueda guardar eventos exactos al crear, editar, anular o eliminar.
-                                </p>
-                            </div>
                         </div>
                     </div>
                 </div>

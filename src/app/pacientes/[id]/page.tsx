@@ -548,7 +548,7 @@ export default function PerfilPacientePage() {
             const mensaje =
                 error instanceof Error
                     ? error.message
-                    : "No se pudo cargar el perfil del paciente desde Supabase.";
+                    : "No se pudo cargar el perfil del paciente .";
 
             setPaciente(null);
             setNotas([]);
@@ -846,7 +846,7 @@ export default function PerfilPacientePage() {
         return (
             <AppShell
                 titulo="Perfil del paciente"
-                descripcion="Cargando información clínica desde Supabase"
+                descripcion="Cargando ficha clínica del paciente"
                 moduloActivo="Pacientes"
             >
                 <section className="glass-card rounded-3xl p-10 text-center">
@@ -859,7 +859,7 @@ export default function PerfilPacientePage() {
                     </h2>
 
                     <p className="mx-auto mt-2 max-w-xl text-sm leading-6 text-slate-500">
-                        Buscando el expediente del paciente en Supabase...
+                        Cargando perfil del paciente...
                     </p>
                 </section>
             </AppShell>
@@ -902,7 +902,7 @@ export default function PerfilPacientePage() {
     return (
         <AppShell
             titulo={`Perfil: ${paciente.nombre}`}
-            descripcion="Ficha clínica conectada a Supabase, historial, tratamientos, recetas y estado de cuenta"
+            descripcion="Expediente clínico, notas, tratamientos, recetas y estado de cuenta"
             moduloActivo="Pacientes"
         >
             <section className="mb-4 flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
@@ -1007,15 +1007,6 @@ export default function PerfilPacientePage() {
                 </div>
             </section>
 
-            <section className="mb-4 rounded-2xl border border-teal-100 bg-teal-50 p-4">
-                <p className="text-xs font-black uppercase tracking-[0.16em] text-teal-700">
-                    Perfil conectado a Supabase
-                </p>
-                <p className="mt-1 text-xs font-semibold text-teal-700">
-                    Paciente, notas, tratamientos, recetas, citas, ventas y cuentas por cobrar se leen desde la base real de la clínica.
-                </p>
-            </section>
-
             <section className="overflow-hidden rounded-3xl bg-slate-900 p-6 text-white shadow-[0_24px_80px_rgba(15,23,42,0.20)]">
                 <div className="grid gap-6 lg:grid-cols-[1fr_340px] lg:items-center">
                     <div className="flex flex-col gap-5 md:flex-row md:items-start">
@@ -1091,7 +1082,7 @@ export default function PerfilPacientePage() {
                 </section>
             )}
 
-            <section className="mt-4 grid gap-4 lg:grid-cols-4">
+            <section className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
                 <div className="glass-card rounded-2xl p-5">
                     <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-blue-50 text-blue-700">
                         <CalendarClock className="h-[18px] w-[18px]" />

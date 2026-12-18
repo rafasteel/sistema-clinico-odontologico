@@ -254,7 +254,7 @@ export default function DoctoresServiciosPage() {
             const mensaje =
                 error instanceof Error
                     ? error.message
-                    : "No se pudieron cargar doctores y servicios desde Supabase.";
+                    : "No se pudieron cargar doctores y servicios .";
 
             setErrorCarga(mensaje);
         } finally {
@@ -664,7 +664,7 @@ export default function DoctoresServiciosPage() {
     return (
         <AppShell
             titulo="Doctores y Servicios"
-            descripcion="Catálogo clínico conectado con Supabase, agenda, presupuestos y caja"
+            descripcion="Gestión de odontólogos, servicios clínicos e insumos por procedimiento"
             moduloActivo="Doctores y Servicios"
         >
             {!puedeEditar && (
@@ -707,7 +707,7 @@ export default function DoctoresServiciosPage() {
                     <div className="relative z-10 flex flex-col gap-5 xl:flex-row xl:items-end xl:justify-between">
                         <div>
                             <p className="text-[11px] font-black uppercase tracking-[0.18em] text-teal-300">
-                                Catálogo clínico en Supabase
+                                Catálogo clínico
                             </p>
                             <h2 className="mt-2 text-3xl font-black">
                                 Doctores y servicios
@@ -715,7 +715,7 @@ export default function DoctoresServiciosPage() {
                             <p className="mt-3 max-w-3xl text-sm leading-6 text-white/60">
                                 Administrá los profesionales y tratamientos que se usan
                                 en Agenda, presupuestos, odontograma y Caja. Los datos ya
-                                se guardan en Supabase por clínica.
+                                se sincronizan automáticamente con agenda, presupuestos y caja.
                             </p>
                         </div>
 
@@ -757,12 +757,12 @@ export default function DoctoresServiciosPage() {
                 <section className="mt-4 rounded-2xl border border-teal-100 bg-teal-50 px-5 py-4">
                     <p className="flex items-center gap-2 text-sm font-black text-teal-800">
                         <Activity className="h-4 w-4 animate-pulse" />
-                        Cargando doctores y servicios desde Supabase...
+                        Cargando catálogo clínico...
                     </p>
                 </section>
             )}
 
-            <section className="mt-4 grid gap-4 lg:grid-cols-4">
+            <section className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
                 <div className="glass-card rounded-2xl p-5">
                     <div className="flex items-start justify-between">
                         <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-teal-50 text-teal-700">

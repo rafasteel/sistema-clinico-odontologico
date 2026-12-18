@@ -359,7 +359,7 @@ export default function PacientesPage() {
             const mensaje =
                 error instanceof Error
                     ? error.message
-                    : "No se pudieron cargar los pacientes desde Supabase.";
+                    : "No se pudieron cargar los pacientes .";
 
             setErrorCarga(mensaje);
         } finally {
@@ -544,14 +544,14 @@ export default function PacientesPage() {
     return (
         <AppShell
             titulo="Pacientes"
-            descripcion="Directorio clínico, saldos y acceso al expediente conectados con Supabase"
+            descripcion="Directorio de pacientes, historial clínico y saldo pendiente"
             moduloActivo="Pacientes"
         >
             {cargandoDatos && (
                 <section className="mb-4 rounded-2xl border border-teal-100 bg-teal-50 px-5 py-4">
                     <p className="flex items-center gap-2 text-sm font-black text-teal-800">
                         <HeartPulse className="h-4 w-4 animate-pulse" />
-                        Cargando pacientes desde Supabase...
+                        Cargando pacientes...
                     </p>
                 </section>
             )}
@@ -582,7 +582,7 @@ export default function PacientesPage() {
                         </h2>
                         <p className="mt-1 max-w-2xl text-sm leading-6 text-slate-500">
                             Buscá, revisá datos importantes y abrí rápido el expediente,
-                            odontograma, presupuestos o estado de cuenta. Los saldos salen desde Supabase.
+                            odontograma, periodontograma, presupuestos o estado de cuenta.
                         </p>
                     </div>
 

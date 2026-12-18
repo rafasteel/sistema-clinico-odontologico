@@ -525,7 +525,7 @@ export default function ExportacionesPage() {
             const mensaje =
                 errorActual instanceof Error
                     ? errorActual.message
-                    : "No se pudieron cargar las exportaciones desde Supabase.";
+                    : "No se pudieron cargar las exportaciones .";
 
             setError(mensaje);
         } finally {
@@ -625,7 +625,7 @@ export default function ExportacionesPage() {
             id: "pacientes",
             titulo: "Pacientes",
             hoja: "Pacientes",
-            descripcion: "Directorio de pacientes registrados en Supabase.",
+            descripcion: "Directorio completo de pacientes registrados.",
             columnas: [
                 { encabezado: "ID", key: "id", ancho: 18 },
                 { encabezado: "Nombre", key: "nombre", ancho: 28 },
@@ -664,8 +664,8 @@ export default function ExportacionesPage() {
             hoja: "Citas",
             descripcion:
                 alcance === "Mes"
-                    ? "Citas del mes seleccionado desde Supabase."
-                    : "Histórico completo de citas desde Supabase.",
+                    ? "Citas del mes seleccionado."
+                    : "Histórico completo de citas.",
             columnas: [
                 { encabezado: "ID", key: "id", ancho: 20 },
                 { encabezado: "Fecha", key: "fecha", ancho: 16, tipo: "fecha" },
@@ -698,8 +698,8 @@ export default function ExportacionesPage() {
             hoja: "Ventas",
             descripcion:
                 alcance === "Mes"
-                    ? "Ventas activas del mes seleccionado desde Supabase."
-                    : "Histórico completo de ventas activas desde Supabase.",
+                    ? "Ventas activas del mes seleccionado."
+                    : "Histórico completo de ventas activas.",
             columnas: [
                 { encabezado: "ID", key: "id", ancho: 24 },
                 { encabezado: "Fecha", key: "fecha", ancho: 16, tipo: "fecha" },
@@ -744,8 +744,8 @@ export default function ExportacionesPage() {
             hoja: "Gastos",
             descripcion:
                 alcance === "Mes"
-                    ? "Gastos activos del mes seleccionado desde Supabase."
-                    : "Histórico completo de gastos activos desde Supabase.",
+                    ? "Gastos activos del mes seleccionado."
+                    : "Histórico completo de gastos activos.",
             columnas: [
                 { encabezado: "ID", key: "id", ancho: 24 },
                 { encabezado: "Fecha", key: "fecha", ancho: 16, tipo: "fecha" },
@@ -817,7 +817,7 @@ export default function ExportacionesPage() {
             id: "proveedores",
             titulo: "Proveedores",
             hoja: "Proveedores",
-            descripcion: "Directorio de proveedores registrados en Supabase.",
+            descripcion: "Directorio de proveedores registrados.",
             columnas: [
                 { encabezado: "ID", key: "id", ancho: 22 },
                 { encabezado: "Nombre", key: "nombre", ancho: 30 },
@@ -852,8 +852,8 @@ export default function ExportacionesPage() {
             hoja: "Compras",
             descripcion:
                 alcance === "Mes"
-                    ? "Compras activas del mes seleccionado desde Supabase."
-                    : "Histórico completo de compras activas desde Supabase.",
+                    ? "Compras activas del mes seleccionado."
+                    : "Histórico completo de compras activas.",
             columnas: [
                 { encabezado: "ID", key: "id", ancho: 24 },
                 { encabezado: "Fecha", key: "fecha", ancho: 16, tipo: "fecha" },
@@ -954,8 +954,8 @@ export default function ExportacionesPage() {
             hoja: "Cierres Caja",
             descripcion:
                 alcance === "Mes"
-                    ? "Cierres de caja del mes seleccionado desde Supabase."
-                    : "Histórico completo de cierres de caja desde Supabase.",
+                    ? "Cierres de caja del mes seleccionado."
+                    : "Histórico completo de cierres de caja.",
             columnas: [
                 { encabezado: "ID", key: "id", ancho: 24 },
                 { encabezado: "Fecha", key: "fecha", ancho: 16, tipo: "fecha" },
@@ -1010,7 +1010,7 @@ export default function ExportacionesPage() {
             seccion: "Pacientes",
             indicador: "Pacientes registrados",
             valor: pacientes.length,
-            comentario: "Total de pacientes en Supabase.",
+            comentario: "Total de pacientes registrados.",
         },
         {
             seccion: "Caja",
@@ -1286,7 +1286,7 @@ export default function ExportacionesPage() {
     return (
         <AppShell
             titulo="Exportaciones"
-            descripcion="Descarga información real de Supabase en Excel con formato profesional"
+            descripcion="Descargá reportes en Excel con formato listo para contabilidad y gestión"
             moduloActivo="Exportaciones"
         >
             {error && (
@@ -1335,10 +1335,10 @@ export default function ExportacionesPage() {
             <section className="mb-4 flex flex-col gap-3 rounded-2xl border border-white bg-white/80 p-4 shadow-sm md:flex-row md:items-center md:justify-between">
                 <div>
                     <p className="text-[11px] font-black uppercase tracking-[0.16em] text-teal-700">
-                        Exportaciones conectadas a Supabase
+                        Centro de exportaciones
                     </p>
                     <p className="mt-1 text-xs font-semibold text-slate-500">
-                        Los Excel salen desde la base de datos real de la clínica, no desde localStorage.
+                        Exportá listados actualizados de pacientes, citas, finanzas e inventario.
                     </p>
                 </div>
 
@@ -1352,7 +1352,7 @@ export default function ExportacionesPage() {
                 </button>
             </section>
 
-            <section className="grid gap-4 lg:grid-cols-4">
+            <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
                 <div className="glass-card rounded-2xl p-5">
                     <div className="flex items-start justify-between">
                         <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-teal-50 text-teal-700">
@@ -1606,7 +1606,7 @@ export default function ExportacionesPage() {
                         <p className="mt-1 text-xs leading-5 text-amber-700">
                             Si acabás de registrar ventas, gastos, compras o cierres, presioná
                             primero <strong>Recargar datos</strong>. Así el Excel sale con la
-                            información más reciente guardada en Supabase.
+                            información más reciente de la clínica.
                         </p>
                     </div>
                 </div>
