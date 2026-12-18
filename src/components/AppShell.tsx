@@ -14,7 +14,9 @@ import {
     FileSearch,
     Gauge,
     Home,
+    KeyRound,
     LayoutDashboard,
+    Loader2,
     LogOut,
     Menu,
     Package,
@@ -43,7 +45,11 @@ import {
     obtenerConfiguracionClinica,
 } from "@/lib/configuracionClinica";
 import { obtenerConfiguracionClinicaSupabase } from "@/lib/supabase/configuracionClinica";
-import { generarNotificacionesSistema } from "@/lib/notificacionesSistema";
+import {
+    cargarNotificacionesOperativasSupabase,
+    NOTIFICACIONES_EVENTO_ACTUALIZADAS,
+} from "@/lib/supabase/notificaciones";
+import { fechaActualLegibleClinica } from "@/lib/fechas";
 import { crearClienteSupabase } from "@/lib/supabase/client";
 import {
     verificarLicenciaClinica,
@@ -51,7 +57,6 @@ import {
 } from "@/lib/supabase/licencia";
 
 type RolUsuario = "SUPER_ADMIN" | "ADMIN" | "DOCTOR" | "RECEPCION" | "CAJA";
-type RolUsuarioClinica = Exclude<RolUsuario, "SUPER_ADMIN">;
 
 type UsuarioSistema = {
     usuario: string;
@@ -220,16 +225,11 @@ function iniciales(nombre: string) {
 }
 
 function fechaActual() {
-    return new Date().toLocaleDateString("es-NI", {
-        weekday: "long",
-        day: "numeric",
-        month: "long",
-    });
+    return fechaActualLegibleClinica();
 }
 
 const USUARIO_SESION_KEY = "usuario_sistema_clinico";
 const MENU_COLAPSADO_KEY = "menu_colapsado_sistema_clinico";
-const NOTIFICACIONES_REVISADAS_KEY = "notificaciones_revisadas_sistema_clinico";
 
 function obtenerAvisoLicencia(licencia: LicenciaClinica | null) {
     if (!licencia) return null;
@@ -292,6 +292,12 @@ export default function AppShell({
     const [busquedaGlobal, setBusquedaGlobal] = useState("");
     const [licenciaClinica, setLicenciaClinica] =
         useState<LicenciaClinica | null>(null);
+    const [modalPasswordAbierto, setModalPasswordAbierto] = useState(false);
+    const [nuevaPassword, setNuevaPassword] = useState("");
+    const [confirmarPassword, setConfirmarPassword] = useState("");
+    const [cambiandoPassword, setCambiandoPassword] = useState(false);
+    const [errorPassword, setErrorPassword] = useState("");
+    const [exitoPassword, setExitoPassword] = useState("");
 
     useEffect(() => {
         if (typeof window === "undefined") return;
@@ -389,20 +395,10 @@ export default function AppShell({
                 setConfiguracion(configuracionFinal);
 
                 try {
-                    const notificaciones = generarNotificacionesSistema({
-                        usuario: usuarioActual.usuario,
-                        nombre: usuarioActual.nombre,
-                        rol: usuarioActual.rol as RolUsuarioClinica,
-                    });
-                    const revisadasRaw = localStorage.getItem(
-                        NOTIFICACIONES_REVISADAS_KEY
-                    );
+                    const { notificaciones, revisadas } =
+                        await cargarNotificacionesOperativasSupabase(usuarioActual.rol);
 
-                    let revisadas: string[] = [];
-
-                    if (revisadasRaw) {
-                        revisadas = JSON.parse(revisadasRaw) as string[];
-                    }
+                    if (!componenteActivo) return;
 
                     const pendientes = notificaciones.filter(
                         (item) => !revisadas.includes(item.id)
@@ -410,7 +406,7 @@ export default function AppShell({
 
                     setNotificacionesPendientes(pendientes.length);
                 } catch {
-                    setNotificacionesPendientes(0);
+                    if (componenteActivo) setNotificacionesPendientes(0);
                 }
 
                 setCargando(false);
@@ -427,6 +423,33 @@ export default function AppShell({
             componenteActivo = false;
         };
     }, [router, perfilVerificado]);
+
+    useEffect(() => {
+        if (typeof window === "undefined" || !perfilVerificado || perfilVerificado.rol === "SUPER_ADMIN") {
+            return;
+        }
+        let activo = true;
+        async function refrescarBadge() {
+            try {
+                const { notificaciones, revisadas } =
+                    await cargarNotificacionesOperativasSupabase(perfilVerificado.rol);
+                if (!activo) return;
+                setNotificacionesPendientes(
+                    notificaciones.filter((item) => !revisadas.includes(item.id)).length
+                );
+            } catch {
+                // Conservar el conteo previo si falla una actualización silenciosa.
+            }
+        }
+        const alActualizar = () => {
+            void refrescarBadge();
+        };
+        window.addEventListener(NOTIFICACIONES_EVENTO_ACTUALIZADAS, alActualizar);
+        return () => {
+            activo = false;
+            window.removeEventListener(NOTIFICACIONES_EVENTO_ACTUALIZADAS, alActualizar);
+        };
+    }, [perfilVerificado]);
 
     const modulosPermitidos = useMemo(() => {
         if (!usuario) return [];
@@ -465,6 +488,51 @@ export default function AppShell({
 
     const IconoModulo = moduloActual.icono;
     const avisoLicencia = obtenerAvisoLicencia(licenciaClinica);
+
+    function abrirModalPassword() {
+        setNuevaPassword("");
+        setConfirmarPassword("");
+        setErrorPassword("");
+        setExitoPassword("");
+        setModalPasswordAbierto(true);
+    }
+
+    async function guardarCambioPassword(event: FormEvent<HTMLFormElement>) {
+        event.preventDefault();
+        setErrorPassword("");
+        setExitoPassword("");
+
+        const clave = nuevaPassword.trim();
+        const copia = confirmarPassword.trim();
+        if (clave.length < 8) {
+            setErrorPassword("La nueva contraseña debe tener al menos 8 caracteres.");
+            return;
+        }
+        if (clave !== copia) {
+            setErrorPassword("Las contraseñas no coinciden.");
+            return;
+        }
+
+        setCambiandoPassword(true);
+        try {
+            const supabase = crearClienteSupabase();
+            const { error: errorUpdate } = await supabase.auth.updateUser({
+                password: clave,
+            });
+            if (errorUpdate) {
+                setErrorPassword(errorUpdate.message || "No se pudo cambiar la contraseña.");
+                return;
+            }
+            setExitoPassword("Tu contraseña se actualizó correctamente.");
+            setNuevaPassword("");
+            setConfirmarPassword("");
+            window.setTimeout(() => setModalPasswordAbierto(false), 1400);
+        } catch {
+            setErrorPassword("Ocurrió un error al actualizar la contraseña.");
+        } finally {
+            setCambiandoPassword(false);
+        }
+    }
 
     async function cerrarSesion() {
         try {
@@ -536,8 +604,17 @@ export default function AppShell({
                                 }`}
                             title={configuracion.nombreClinica}
                         >
-                            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-teal-600 to-cyan-600">
-                                <Activity className="h-[18px] w-[18px] text-white" />
+                            <div className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-2xl bg-gradient-to-br from-teal-600 to-cyan-600">
+                                {configuracion.logoUrl ? (
+                                    // eslint-disable-next-line @next/next/no-img-element
+                                    <img
+                                        src={configuracion.logoUrl}
+                                        alt={configuracion.nombreClinica}
+                                        className="h-full w-full bg-white object-contain p-1"
+                                    />
+                                ) : (
+                                    <Activity className="h-[18px] w-[18px] text-white" />
+                                )}
                             </div>
 
                             {!menuColapsado && (
@@ -666,6 +743,15 @@ export default function AppShell({
                                             {usuario.rol}
                                         </p>
                                     </div>
+
+                                    <button
+                                        type="button"
+                                        onClick={abrirModalPassword}
+                                        className="flex h-8 w-8 items-center justify-center rounded-lg text-white/30 hover:bg-white/[0.06] hover:text-white/70"
+                                        title="Cambiar contraseña"
+                                    >
+                                        <KeyRound className="h-3.5 w-3.5" />
+                                    </button>
 
                                     <button
                                         onClick={cerrarSesion}
@@ -854,8 +940,17 @@ export default function AppShell({
                         <aside className="flex h-full flex-col overflow-hidden rounded-[32px] bg-[#0B0F19] shadow-2xl">
                             <div className="flex items-center justify-between border-b border-white/5 p-5">
                                 <div className="flex items-center gap-3">
-                                    <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-gradient-to-br from-teal-600 to-cyan-600">
-                                        <Activity className="h-[18px] w-[18px] text-white" />
+                                    <div className="flex h-10 w-10 items-center justify-center overflow-hidden rounded-2xl bg-gradient-to-br from-teal-600 to-cyan-600">
+                                        {configuracion.logoUrl ? (
+                                            // eslint-disable-next-line @next/next/no-img-element
+                                            <img
+                                                src={configuracion.logoUrl}
+                                                alt={configuracion.nombreClinica}
+                                                className="h-full w-full bg-white object-contain p-1"
+                                            />
+                                        ) : (
+                                            <Activity className="h-[18px] w-[18px] text-white" />
+                                        )}
                                     </div>
 
                                     <div>
@@ -935,13 +1030,26 @@ export default function AppShell({
                                 ))}
                             </nav>
 
-                            <button
-                                onClick={cerrarSesion}
-                                className="m-4 flex items-center justify-center gap-2 rounded-2xl bg-red-500/10 px-4 py-3 text-sm font-bold text-red-200"
-                            >
-                                <LogOut className="h-4 w-4" />
-                                Cerrar sesión
-                            </button>
+                            <div className="m-4 flex flex-col gap-2">
+                                <button
+                                    type="button"
+                                    onClick={() => {
+                                        setMenuMovil(false);
+                                        abrirModalPassword();
+                                    }}
+                                    className="flex items-center justify-center gap-2 rounded-2xl bg-white/10 px-4 py-3 text-sm font-bold text-white/80"
+                                >
+                                    <KeyRound className="h-4 w-4" />
+                                    Cambiar contraseña
+                                </button>
+                                <button
+                                    onClick={cerrarSesion}
+                                    className="flex items-center justify-center gap-2 rounded-2xl bg-red-500/10 px-4 py-3 text-sm font-bold text-red-200"
+                                >
+                                    <LogOut className="h-4 w-4" />
+                                    Cerrar sesión
+                                </button>
+                            </div>
                         </aside>
                     </div>
                 )}
@@ -1036,6 +1144,97 @@ export default function AppShell({
                     </div>
                 </nav>
             </div>
+
+            {modalPasswordAbierto && (
+                <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4 backdrop-blur-sm">
+                    <div className="w-full max-w-md rounded-3xl border border-slate-200 bg-white p-6 shadow-2xl">
+                        <div className="flex items-center justify-between gap-3">
+                            <div className="flex items-center gap-3">
+                                <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-teal-50 text-teal-700">
+                                    <KeyRound className="h-5 w-5" />
+                                </div>
+                                <div>
+                                    <h3 className="text-base font-black text-slate-900">
+                                        Cambiar mi contraseña
+                                    </h3>
+                                    <p className="text-xs text-slate-500">
+                                        {usuario.nombre} · {usuario.rol}
+                                    </p>
+                                </div>
+                            </div>
+                            <button
+                                type="button"
+                                onClick={() => setModalPasswordAbierto(false)}
+                                className="flex h-8 w-8 items-center justify-center rounded-xl bg-slate-100 text-slate-500 hover:bg-slate-200"
+                            >
+                                <X className="h-4 w-4" />
+                            </button>
+                        </div>
+
+                        <form onSubmit={guardarCambioPassword} className="mt-5 space-y-4">
+                            <div>
+                                <label className="mb-1.5 block text-xs font-bold text-slate-700">
+                                    Nueva contraseña
+                                </label>
+                                <input
+                                    type="password"
+                                    value={nuevaPassword}
+                                    onChange={(e) => setNuevaPassword(e.target.value)}
+                                    placeholder="Mínimo 8 caracteres"
+                                    minLength={8}
+                                    required
+                                    autoComplete="new-password"
+                                    className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm font-semibold text-slate-800 outline-none focus:border-teal-400 focus:bg-white"
+                                />
+                            </div>
+                            <div>
+                                <label className="mb-1.5 block text-xs font-bold text-slate-700">
+                                    Confirmar nueva contraseña
+                                </label>
+                                <input
+                                    type="password"
+                                    value={confirmarPassword}
+                                    onChange={(e) => setConfirmarPassword(e.target.value)}
+                                    placeholder="Repetí tu nueva contraseña"
+                                    minLength={8}
+                                    required
+                                    autoComplete="new-password"
+                                    className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm font-semibold text-slate-800 outline-none focus:border-teal-400 focus:bg-white"
+                                />
+                            </div>
+
+                            {errorPassword && (
+                                <p className="rounded-xl border border-red-100 bg-red-50 px-3 py-2 text-xs font-bold text-red-700">
+                                    {errorPassword}
+                                </p>
+                            )}
+                            {exitoPassword && (
+                                <p className="rounded-xl border border-emerald-100 bg-emerald-50 px-3 py-2 text-xs font-bold text-emerald-700">
+                                    {exitoPassword}
+                                </p>
+                            )}
+
+                            <div className="flex justify-end gap-2 pt-2">
+                                <button
+                                    type="button"
+                                    onClick={() => setModalPasswordAbierto(false)}
+                                    className="rounded-xl bg-slate-100 px-4 py-2.5 text-xs font-bold text-slate-600 hover:bg-slate-200"
+                                >
+                                    Cancelar
+                                </button>
+                                <button
+                                    type="submit"
+                                    disabled={cambiandoPassword}
+                                    className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-br from-teal-600 to-cyan-600 px-5 py-2.5 text-xs font-black text-white hover:opacity-95 disabled:opacity-60"
+                                >
+                                    {cambiandoPassword && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                                    Guardar contraseña
+                                </button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+            )}
         </div>
     );
 }

@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { crearClienteSupabaseAdmin, crearClienteSupabaseSesion } from "@/lib/supabase/serverAdmin";
-import { randomBytes } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 
 class ErrorAcceso extends Error {
     constructor(mensaje: string, public status: number) { super(mensaje); }
@@ -20,8 +20,20 @@ type PerfilUsuario = {
     estado: string;
 };
 
+const UUID_REGEX = /^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
+
 function respuestaError(mensaje: string, status = 400) {
-    return NextResponse.json({ ok: false, mensaje }, { status });
+    return NextResponse.json(
+        { ok: false, mensaje },
+        { status, headers: { "Cache-Control": "no-store" } }
+    );
+}
+
+function respuestaOk(data: unknown) {
+    return NextResponse.json(
+        { ok: true, data },
+        { headers: { "Cache-Control": "no-store" } }
+    );
 }
 
 function limpiarTexto(valor: unknown, respaldo = "") {
@@ -52,6 +64,10 @@ function generarPasswordTemporal() {
     return randomBytes(18).toString("base64url");
 }
 
+function resolverSolicitudId(valor: unknown) {
+    return typeof valor === "string" && UUID_REGEX.test(valor) ? valor : randomUUID();
+}
+
 async function obtenerPerfilAdmin(request: NextRequest) {
     const supabase = crearClienteSupabaseAdmin();
     const authorization = request.headers.get("authorization") || "";
@@ -75,13 +91,14 @@ async function obtenerPerfilAdmin(request: NextRequest) {
     }
     if (!perfil.clinica_id) throw new ErrorAcceso("El usuario ADMIN no tiene clínica asignada.", 403);
 
-    const { data: acceso, error: errorAcceso } = await crearClienteSupabaseSesion(token)
-        .rpc("verificar_acceso_clinica");
+    const supabaseSesion = crearClienteSupabaseSesion(token);
+    const { data: acceso, error: errorAcceso } = await supabaseSesion.rpc("verificar_acceso_clinica");
     if (errorAcceso) throw new ErrorAcceso("No se pudo verificar el acceso de la clínica.", 503);
     if (!acceso?.permitido) throw new ErrorAcceso(acceso?.mensaje || "Acceso de la clínica suspendido.", 403);
 
     return {
         supabase,
+        supabaseSesion,
         perfil: perfil as PerfilUsuario,
         clinicaId: String(perfil.clinica_id),
     };
@@ -148,40 +165,6 @@ async function obtenerPerfilObjetivo(clinicaId: string, id: string) {
     return data as PerfilUsuario;
 }
 
-async function registrarAuditoria({
-    clinicaId,
-    perfilAdmin,
-    accion,
-    detalle,
-    nivel = "Info",
-    referencia = "",
-}: {
-    clinicaId: string;
-    perfilAdmin: PerfilUsuario;
-    accion: string;
-    detalle: string;
-    nivel?: "Info" | "Éxito" | "Advertencia" | "Crítico";
-    referencia?: string;
-}) {
-    const supabase = crearClienteSupabaseAdmin();
-
-    const { error } = await supabase.from("auditoria").insert({
-        clinica_id: clinicaId,
-        usuario_perfil_id: perfilAdmin.id,
-        usuario_nombre: perfilAdmin.nombre || "Administrador",
-        rol_usuario: perfilAdmin.rol || "ADMIN",
-        modulo: "Administración",
-        accion,
-        detalle,
-        nivel,
-        referencia,
-        referencia_id: referencia,
-        monto: 0,
-        metadata: {},
-    });
-    if (error) throw new Error(`No se pudo registrar la auditoría: ${error.message}`);
-}
-
 function obtenerDatosUsuario(body: Record<string, unknown>, requierePassword: boolean) {
     const usuario = normalizarUsuario(String(body.usuario || ""));
     const correo = limpiarTexto(body.correo).toLowerCase();
@@ -192,11 +175,11 @@ function obtenerDatosUsuario(body: Record<string, unknown>, requierePassword: bo
 
     if (!usuario) throw new Error("El usuario es obligatorio.");
     if (!validarEmail(correo)) throw new Error("Ingresá un correo válido.");
-    if (requierePassword && (!password || password.length < 6)) {
-        throw new Error("La contraseña debe tener al menos 6 caracteres.");
+    if (requierePassword && (!password || password.length < 8)) {
+        throw new Error("La contraseña debe tener al menos 8 caracteres.");
     }
-    if (password && password.length < 6) {
-        throw new Error("La contraseña debe tener al menos 6 caracteres.");
+    if (password && password.length < 8) {
+        throw new Error("La contraseña debe tener al menos 8 caracteres.");
     }
     if (!nombre) throw new Error("El nombre completo es obligatorio.");
     if (!validarRol(rol)) throw new Error("Rol inválido.");
@@ -207,9 +190,10 @@ function obtenerDatosUsuario(body: Record<string, unknown>, requierePassword: bo
 
 export async function POST(request: NextRequest) {
     try {
-        const { supabase, perfil, clinicaId } = await obtenerPerfilAdmin(request);
+        const { supabase, supabaseSesion, perfil, clinicaId } = await obtenerPerfilAdmin(request);
         const body = (await request.json()) as Record<string, unknown>;
         const accion = limpiarTexto(body.accion);
+        const solicitudId = resolverSolicitudId(body.solicitudId);
 
         if (accion === "crear") {
             const datos = obtenerDatosUsuario(body, true);
@@ -235,35 +219,33 @@ export async function POST(request: NextRequest) {
                 throw new Error(authError?.message || "No se pudo crear el usuario Auth.");
             }
 
-            const { data: perfilCreado, error: perfilError } = await supabase
-                .from("usuarios_perfiles")
-                .insert({
-                    auth_user_id: authData.user.id,
-                    clinica_id: clinicaId,
-                    nombre: datos.nombre,
-                    usuario: datos.usuario,
-                    correo: datos.correo,
-                    rol: datos.rol,
-                    estado: datos.estado,
-                })
-                .select("id, auth_user_id, clinica_id, usuario, correo, nombre, rol, estado, creado_en, actualizado_en")
-                .single();
+            const { data: perfilCreado, error: errorRpc } = await supabaseSesion.rpc(
+                "gestionar_usuario_clinica",
+                {
+                    p_accion: "crear",
+                    p_datos: {
+                        auth_user_id: authData.user.id,
+                        usuario: datos.usuario,
+                        correo: datos.correo,
+                        nombre: datos.nombre,
+                        rol: datos.rol,
+                        estado: datos.estado,
+                    },
+                    p_solicitud: solicitudId,
+                }
+            );
 
-            if (perfilError) {
-                await supabase.auth.admin.deleteUser(authData.user.id);
-                throw new Error(perfilError.message);
+            if (errorRpc) {
+                const { error: errorCleanup } = await supabase.auth.admin.deleteUser(authData.user.id);
+                if (errorCleanup) {
+                    throw new Error(
+                        `${errorRpc.message} Además no se pudo revertir la cuenta Auth creada (${datos.correo}).`
+                    );
+                }
+                throw new Error(errorRpc.message);
             }
 
-            await registrarAuditoria({
-                clinicaId,
-                perfilAdmin: perfil,
-                accion: "Usuario creado",
-                detalle: `${datos.nombre} · ${datos.correo} · Rol ${datos.rol}`,
-                nivel: "Éxito",
-                referencia: String(perfilCreado.id),
-            });
-
-            return NextResponse.json({ ok: true, data: perfilCreado });
+            return respuestaOk(perfilCreado);
         }
 
         if (accion === "actualizar") {
@@ -284,6 +266,7 @@ export async function POST(request: NextRequest) {
                 excluirId: id,
             });
 
+            let authActualizado = false;
             if (perfilObjetivo.auth_user_id) {
                 const updatePayload: {
                     email: string;
@@ -299,41 +282,53 @@ export async function POST(request: NextRequest) {
 
                 if (datos.password) updatePayload.password = datos.password;
 
-                const { error: authError } =
-                    await supabase.auth.admin.updateUserById(
-                        perfilObjetivo.auth_user_id,
-                        updatePayload
-                    );
+                const { error: authError } = await supabase.auth.admin.updateUserById(
+                    perfilObjetivo.auth_user_id,
+                    updatePayload
+                );
 
                 if (authError) throw new Error(authError.message);
+                authActualizado = true;
             }
 
-            const { data: perfilActualizado, error: updateError } = await supabase
-                .from("usuarios_perfiles")
-                .update({
-                    usuario: datos.usuario,
-                    correo: datos.correo,
-                    nombre: datos.nombre,
-                    rol: datos.rol,
-                    estado: datos.estado,
-                })
-                .eq("clinica_id", clinicaId)
-                .eq("id", id)
-                .select("id, auth_user_id, clinica_id, usuario, correo, nombre, rol, estado, creado_en, actualizado_en")
-                .single();
+            const { data: perfilActualizado, error: errorRpc } = await supabaseSesion.rpc(
+                "gestionar_usuario_clinica",
+                {
+                    p_accion: "actualizar",
+                    p_datos: {
+                        id,
+                        usuario: datos.usuario,
+                        correo: datos.correo,
+                        nombre: datos.nombre,
+                        rol: datos.rol,
+                        estado: datos.estado,
+                    },
+                    p_solicitud: solicitudId,
+                }
+            );
 
-            if (updateError) throw new Error(updateError.message);
+            if (errorRpc) {
+                if (authActualizado && perfilObjetivo.auth_user_id) {
+                    const { error: errorRevert } = await supabase.auth.admin.updateUserById(
+                        perfilObjetivo.auth_user_id,
+                        {
+                            email: perfilObjetivo.correo,
+                            user_metadata: {
+                                nombre: perfilObjetivo.nombre,
+                                usuario: perfilObjetivo.usuario,
+                            },
+                        }
+                    );
+                    if (errorRevert) {
+                        throw new Error(
+                            `${errorRpc.message} No se pudo revertir el cambio en Auth; revisá las credenciales del usuario.`
+                        );
+                    }
+                }
+                throw new Error(errorRpc.message);
+            }
 
-            await registrarAuditoria({
-                clinicaId,
-                perfilAdmin: perfil,
-                accion: "Usuario actualizado",
-                detalle: `${datos.nombre} · ${datos.correo} · Rol ${datos.rol} · Estado ${datos.estado}`,
-                nivel: "Info",
-                referencia: id,
-            });
-
-            return NextResponse.json({ ok: true, data: perfilActualizado });
+            return respuestaOk(perfilActualizado);
         }
 
         if (accion === "cambiar_estado") {
@@ -353,26 +348,18 @@ export async function POST(request: NextRequest) {
                 throw new Error("No podés desactivar tu propio usuario mientras estás conectado.");
             }
 
-            const { data: perfilActualizado, error: updateError } = await supabase
-                .from("usuarios_perfiles")
-                .update({ estado })
-                .eq("clinica_id", clinicaId)
-                .eq("id", id)
-                .select("id, auth_user_id, clinica_id, usuario, correo, nombre, rol, estado, creado_en, actualizado_en")
-                .single();
+            const { data: perfilActualizado, error: errorRpc } = await supabaseSesion.rpc(
+                "gestionar_usuario_clinica",
+                {
+                    p_accion: "cambiar_estado",
+                    p_datos: { id, estado },
+                    p_solicitud: solicitudId,
+                }
+            );
 
-            if (updateError) throw new Error(updateError.message);
+            if (errorRpc) throw new Error(errorRpc.message);
 
-            await registrarAuditoria({
-                clinicaId,
-                perfilAdmin: perfil,
-                accion: estado === "Activo" ? "Usuario activado" : "Usuario desactivado",
-                detalle: `${perfilObjetivo.nombre} · ${perfilObjetivo.correo}`,
-                nivel: estado === "Activo" ? "Éxito" : "Advertencia",
-                referencia: id,
-            });
-
-            return NextResponse.json({ ok: true, data: perfilActualizado });
+            return respuestaOk(perfilActualizado);
         }
 
         if (accion === "generar_password") {
@@ -400,16 +387,28 @@ export async function POST(request: NextRequest) {
 
             if (authError) throw new Error(authError.message);
 
-            await registrarAuditoria({
-                clinicaId,
-                perfilAdmin: perfil,
-                accion: "Contraseña temporal generada",
-                detalle: `${perfilObjetivo.nombre} · ${perfilObjetivo.correo}`,
-                nivel: "Advertencia",
-                referencia: id,
-            });
+            const { error: errorAuditoria } = await supabaseSesion.rpc(
+                "gestionar_usuario_clinica",
+                {
+                    p_accion: "auditar_password",
+                    p_datos: { id },
+                    p_solicitud: solicitudId,
+                }
+            );
 
-            return NextResponse.json({ ok: true, data: { password } });
+            if (errorAuditoria) {
+                return NextResponse.json(
+                    {
+                        ok: true,
+                        data: { password },
+                        advertencia:
+                            "La contraseña temporal se actualizó en Auth, pero no se pudo registrar la auditoría. Reintentá o informá al administrador.",
+                    },
+                    { headers: { "Cache-Control": "no-store" } }
+                );
+            }
+
+            return respuestaOk({ password });
         }
 
         return respuestaError("Acción no reconocida.", 400);

@@ -51,20 +51,24 @@ export type FormularioDocumentoPacienteSupabase = {
 };
 
 function fechaHoyLocal() {
-    const fecha = new Date();
-    const year = fecha.getFullYear();
-    const month = String(fecha.getMonth() + 1).padStart(2, "0");
-    const day = String(fecha.getDate()).padStart(2, "0");
-
-    return `${year}-${month}-${day}`;
+    return new Intl.DateTimeFormat("en-CA", {
+        timeZone: "America/Guatemala",
+        year: "numeric",
+        month: "2-digit",
+        day: "2-digit",
+    }).format(new Date());
 }
 
 function horaActualLocal() {
-    const fecha = new Date();
-    const hours = String(fecha.getHours()).padStart(2, "0");
-    const minutes = String(fecha.getMinutes()).padStart(2, "0");
-
-    return `${hours}:${minutes}`;
+    const partes = new Intl.DateTimeFormat("en-GB", {
+        timeZone: "America/Guatemala",
+        hour: "2-digit",
+        minute: "2-digit",
+        hour12: false,
+    }).formatToParts(new Date());
+    const hora = partes.find((p) => p.type === "hour")?.value || "00";
+    const minuto = partes.find((p) => p.type === "minute")?.value || "00";
+    return `${hora === "24" ? "00" : hora}:${minuto}`;
 }
 
 function limpiarTexto(valor: unknown, respaldo = "") {

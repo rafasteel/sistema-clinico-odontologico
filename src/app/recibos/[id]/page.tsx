@@ -28,6 +28,7 @@ import {
 
 type Venta = {
     id: string;
+    numeroRecibo: string;
     fecha: string;
     hora: string;
     tipoCobro: string;
@@ -140,6 +141,7 @@ function metodoPago(valor: string): MetodoPago {
 function convertirVenta(venta: VentaSupabase): Venta {
     return {
         id: venta.id,
+        numeroRecibo: venta.numero_recibo || venta.id,
         fecha: venta.fecha,
         hora: horaCorta(venta.hora),
         tipoCobro: venta.tipo_cobro || "Venta",
@@ -441,27 +443,37 @@ export default function ReciboPage() {
             <section className="print-document mx-auto max-w-4xl rounded-2xl border border-slate-300 bg-white p-5 shadow-[0_18px_50px_rgba(15,23,42,0.10)]">
                 <header className="print-section border-b-2 border-slate-900 pb-3">
                     <div className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
-                        <div>
-                            <p className="text-[10px] font-black uppercase tracking-[0.18em] text-slate-500">
-                                {configuracion.nombreClinica}
-                            </p>
-
-                            <h1 className="print-title mt-1 text-2xl font-black uppercase tracking-tight text-slate-950">
-                                Recibo de venta
-                            </h1>
-
-                            <div className="print-small mt-1 max-w-2xl text-[11px] leading-4 text-slate-700">
-                                <p>
-                                    {configuracion.direccion || "Dirección no registrada"}
+                        <div className="flex items-start gap-3">
+                            {configuracion.logoUrl && (
+                                // eslint-disable-next-line @next/next/no-img-element
+                                <img
+                                    src={configuracion.logoUrl}
+                                    alt={configuracion.nombreClinica}
+                                    className="h-14 w-14 shrink-0 rounded-xl border border-slate-200 bg-white object-contain p-1"
+                                />
+                            )}
+                            <div>
+                                <p className="text-[10px] font-black uppercase tracking-[0.18em] text-slate-500">
+                                    {configuracion.nombreClinica}
                                 </p>
-                                <p>
-                                    Tel: {configuracion.telefono || "No registrado"} · WhatsApp:{" "}
-                                    {configuracion.whatsapp || "No registrado"} · RUC:{" "}
-                                    {configuracion.ruc || "No registrado"}
-                                </p>
-                                {configuracion.correo && (
-                                    <p>Correo: {configuracion.correo}</p>
-                                )}
+
+                                <h1 className="print-title mt-1 text-2xl font-black uppercase tracking-tight text-slate-950">
+                                    Recibo de venta
+                                </h1>
+
+                                <div className="print-small mt-1 max-w-2xl text-[11px] leading-4 text-slate-700">
+                                    <p>
+                                        {configuracion.direccion || "Dirección no registrada"}
+                                    </p>
+                                    <p>
+                                        Tel: {configuracion.telefono || "No registrado"} · WhatsApp:{" "}
+                                        {configuracion.whatsapp || "No registrado"} · RUC:{" "}
+                                        {configuracion.ruc || "No registrado"}
+                                    </p>
+                                    {configuracion.correo && (
+                                        <p>Correo: {configuracion.correo}</p>
+                                    )}
+                                </div>
                             </div>
                         </div>
 
@@ -469,7 +481,7 @@ export default function ReciboPage() {
                             <div className="flex justify-between gap-3 border-b border-slate-300 px-3 py-1 print-border">
                                 <span className="font-bold text-slate-500">Recibo</span>
                                 <strong className="text-right text-slate-950">
-                                    {venta.id}
+                                    {venta.numeroRecibo}
                                 </strong>
                             </div>
 

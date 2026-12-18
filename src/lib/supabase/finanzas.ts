@@ -17,6 +17,7 @@ export type EstadoAbonoCuentaSupabase = "Activo" | "Anulado";
 export type VentaSupabase = {
     id: string;
     clinica_id: string;
+    numero_recibo?: string;
 
     fecha: string;
     hora: string;
@@ -82,6 +83,7 @@ export type CuentaCobrarSupabase = {
 export type AbonoCuentaSupabase = {
     id: string;
     orden_cobro: number | null;
+    numero_recibo?: string;
     clinica_id: string;
 
     cuenta_id: string;

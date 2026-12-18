@@ -11,6 +11,7 @@ import {
     CreditCard,
     Eye,
     EyeOff,
+    KeyRound,
     Loader2,
     Lock,
     LockKeyhole,
@@ -26,11 +27,6 @@ import {
     limpiarSesionLocal,
     obtenerPerfilActual,
 } from "@/lib/supabase/perfil";
-import {
-    ConfiguracionClinica,
-    CONFIGURACION_PREDETERMINADA,
-    obtenerConfiguracionClinica,
-} from "@/lib/configuracionClinica";
 
 
 export default function LoginPage() {
@@ -42,9 +38,10 @@ export default function LoginPage() {
     const [mostrarPassword, setMostrarPassword] = useState(false);
     const [cargando, setCargando] = useState(false);
     const [verificandoSesion, setVerificandoSesion] = useState(true);
-    const [configuracion, setConfiguracion] = useState<ConfiguracionClinica>(
-        CONFIGURACION_PREDETERMINADA
-    );
+    const [modoRecuperacion, setModoRecuperacion] = useState(false);
+    const [correoRecuperacion, setCorreoRecuperacion] = useState("");
+    const [enviandoRecuperacion, setEnviandoRecuperacion] = useState(false);
+    const [mensajeRecuperacion, setMensajeRecuperacion] = useState("");
 
     useEffect(() => {
         let componenteActivo = true;
@@ -57,8 +54,6 @@ export default function LoginPage() {
 
         async function revisarSesionActiva() {
             try {
-                setConfiguracion(obtenerConfiguracionClinica());
-
                 const { perfil } = await obtenerPerfilActual();
 
                 if (!componenteActivo) return;
@@ -149,6 +144,39 @@ export default function LoginPage() {
         }
     }
 
+    async function solicitarRecuperacion(event: FormEvent<HTMLFormElement>) {
+        event.preventDefault();
+        const correoLimpio = correoRecuperacion.trim().toLowerCase();
+        if (!correoLimpio || !correoLimpio.includes("@")) {
+            setError("Ingresá un correo electrónico válido para recuperar tu acceso.");
+            return;
+        }
+        setError("");
+        setMensajeRecuperacion("");
+        setEnviandoRecuperacion(true);
+        try {
+            const supabase = crearClienteSupabase();
+            const redirectTo = `${window.location.origin}/recuperar-contrasena`;
+            const { error: errorReset } = await supabase.auth.resetPasswordForEmail(
+                correoLimpio,
+                { redirectTo }
+            );
+            if (errorReset) {
+                setError(
+                    "No se pudo enviar el enlace de recuperación en este momento. Intentá de nuevo más tarde."
+                );
+                return;
+            }
+            setMensajeRecuperacion(
+                "Si el correo corresponde a una cuenta activa, recibirás un enlace para restablecer tu contraseña en los próximos minutos."
+            );
+        } catch {
+            setError("No se pudo conectar con el servicio de recuperación.");
+        } finally {
+            setEnviandoRecuperacion(false);
+        }
+    }
+
     if (verificandoSesion) {
         return (
             <main className="relative flex min-h-screen items-center justify-center overflow-hidden bg-[#F4F7FA] px-4 text-slate-900">
@@ -188,10 +216,10 @@ export default function LoginPage() {
 
                                 <div>
                                     <h1 className="text-xl font-black">
-                                        {configuracion.nombreClinica}
+                                        Sistema Clínico Odontológico
                                     </h1>
                                     <p className="mono mt-0.5 text-[11px] font-medium uppercase tracking-[0.18em] text-white/35">
-                                        Sistema clínico odontológico
+                                        Plataforma clínica multi-clínica
                                     </p>
                                 </div>
                             </div>
@@ -368,7 +396,64 @@ export default function LoginPage() {
                                         <ArrowRight className="h-4 w-4" />
                                     )}
                                 </button>
+
+                                <div className="text-right">
+                                    <button
+                                        type="button"
+                                        onClick={() => {
+                                            setModoRecuperacion((v) => !v);
+                                            setCorreoRecuperacion(correo);
+                                            setError("");
+                                            setMensajeRecuperacion("");
+                                        }}
+                                        className="inline-flex items-center gap-1.5 text-xs font-bold text-teal-700 hover:text-teal-800"
+                                    >
+                                        <KeyRound className="h-3.5 w-3.5" />
+                                        {modoRecuperacion
+                                            ? "Ocultar recuperación"
+                                            : "¿Olvidaste tu contraseña?"}
+                                    </button>
+                                </div>
                             </form>
+
+                            {modoRecuperacion && (
+                                <form
+                                    onSubmit={solicitarRecuperacion}
+                                    className="mt-5 space-y-3 rounded-3xl border border-teal-100 bg-teal-50/50 p-4"
+                                >
+                                    <p className="text-xs font-black uppercase tracking-[0.12em] text-teal-800">
+                                        Recuperar acceso por correo
+                                    </p>
+                                    <p className="text-xs leading-5 text-slate-600">
+                                        Te enviaremos un enlace seguro para crear una nueva contraseña.
+                                    </p>
+                                    <div className="flex flex-col gap-2 sm:flex-row">
+                                        <input
+                                            value={correoRecuperacion}
+                                            onChange={(e) => setCorreoRecuperacion(e.target.value)}
+                                            type="email"
+                                            placeholder="tu-correo@clinica.com"
+                                            required
+                                            className="flex-1 rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-xs font-semibold text-slate-800 outline-none focus:border-teal-400"
+                                        />
+                                        <button
+                                            type="submit"
+                                            disabled={enviandoRecuperacion}
+                                            className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-slate-900 px-4 py-2.5 text-xs font-bold text-white hover:bg-slate-800 disabled:opacity-60"
+                                        >
+                                            {enviandoRecuperacion && (
+                                                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                                            )}
+                                            Enviar enlace
+                                        </button>
+                                    </div>
+                                    {mensajeRecuperacion && (
+                                        <p className="rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-800">
+                                            {mensajeRecuperacion}
+                                        </p>
+                                    )}
+                                </form>
+                            )}
 
                             <div className="mt-8">
                                 <div className="flex items-center justify-between">
@@ -377,7 +462,7 @@ export default function LoginPage() {
                                     </p>
 
                                     <span className="rounded-full bg-slate-100 px-3 py-1 text-[11px] font-bold text-slate-500">
-                                        Supabase
+                                        Acceso cifrado
                                     </span>
                                 </div>
 

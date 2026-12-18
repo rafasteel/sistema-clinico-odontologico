@@ -21,6 +21,8 @@ export type ConfiguracionClinicaSupabase = {
     simbolo_moneda: string;
     comision_pos: number;
     mensaje_recibo: string;
+    logo_url?: string | null;
+    logo_path?: string | null;
 
     creado_por: string | null;
     creado_en: string;
@@ -106,6 +108,8 @@ function normalizarConfig(
             config.mensajeRecibo,
             CONFIGURACION_PREDETERMINADA.mensajeRecibo
         ),
+        logoUrl: texto(config.logoUrl, ""),
+        logoPath: texto(config.logoPath, ""),
     };
 }
 
@@ -145,6 +149,8 @@ function convertirDesdeSupabase(
             mensajeRecibo:
                 configuracion?.mensaje_recibo ||
                 CONFIGURACION_PREDETERMINADA.mensajeRecibo,
+            logoUrl: texto(configuracion?.logo_url, ""),
+            logoPath: texto(configuracion?.logo_path, ""),
         },
         posesConvertidos
     );
@@ -220,6 +226,8 @@ export async function guardarConfiguracionClinicaSupabase(
                 simbolo_moneda: configuracionNormalizada.simboloMoneda,
                 comision_pos: configuracionNormalizada.comisionPOS,
                 mensaje_recibo: configuracionNormalizada.mensajeRecibo,
+                logo_url: configuracionNormalizada.logoUrl,
+                logo_path: configuracionNormalizada.logoPath,
                 creado_por: perfil.id,
             },
             { onConflict: "clinica_id" }
@@ -268,4 +276,101 @@ export async function obtenerPOSPorIdSupabase(posId: string) {
     const configuracion = await obtenerConfiguracionClinicaSupabase();
 
     return configuracion.poses.find((pos) => pos.id === posId) || null;
+}
+
+export const BUCKET_LOGOS_CLINICAS = "logos-clinicas";
+const TIPOS_LOGO_PERMITIDOS = ["image/png", "image/jpeg", "image/webp"];
+const LIMITE_LOGO_BYTES = 2 * 1024 * 1024;
+
+export async function subirLogoClinicaSupabase(archivo: File) {
+    if (!archivo) throw new Error("Seleccioná una imagen para el logo.");
+    if (!TIPOS_LOGO_PERMITIDOS.includes(archivo.type)) {
+        throw new Error("Formato no permitido. Usá PNG, JPG o WEBP.");
+    }
+    if (archivo.size > LIMITE_LOGO_BYTES) {
+        throw new Error("El logo no puede superar los 2 MB.");
+    }
+
+    const supabase = crearClienteSupabase();
+    const { perfil, clinicaId } = await obtenerContextoClinica();
+    const actual = await obtenerConfiguracionClinicaSupabase();
+
+    const ext =
+        archivo.type === "image/png"
+            ? "png"
+            : archivo.type === "image/webp"
+              ? "webp"
+              : "jpg";
+    const nuevaRuta = `${clinicaId}/logo-${Date.now()}.${ext}`;
+
+    const { error: errorSubida } = await supabase.storage
+        .from(BUCKET_LOGOS_CLINICAS)
+        .upload(nuevaRuta, archivo, {
+            cacheControl: "3600",
+            upsert: false,
+            contentType: archivo.type,
+        });
+
+    if (errorSubida) throw new Error(errorSubida.message);
+
+    const { data: urlData } = supabase.storage
+        .from(BUCKET_LOGOS_CLINICAS)
+        .getPublicUrl(nuevaRuta);
+    const logoUrl = urlData?.publicUrl || "";
+
+    const { error: errorDb } = await supabase
+        .from("configuraciones_clinicas")
+        .upsert(
+            {
+                clinica_id: clinicaId,
+                nombre_clinica: actual.nombreClinica,
+                telefono: actual.telefono,
+                whatsapp: actual.whatsapp,
+                correo: actual.correo,
+                direccion: actual.direccion,
+                ruc: actual.ruc,
+                moneda: actual.moneda,
+                simbolo_moneda: actual.simboloMoneda,
+                comision_pos: actual.comisionPOS,
+                mensaje_recibo: actual.mensajeRecibo,
+                logo_url: logoUrl,
+                logo_path: nuevaRuta,
+                creado_por: perfil.id,
+            },
+            { onConflict: "clinica_id" }
+        );
+
+    if (errorDb) {
+        await supabase.storage.from(BUCKET_LOGOS_CLINICAS).remove([nuevaRuta]);
+        throw new Error(errorDb.message);
+    }
+
+    if (actual.logoPath && actual.logoPath !== nuevaRuta) {
+        await supabase.storage.from(BUCKET_LOGOS_CLINICAS).remove([actual.logoPath]);
+    }
+
+    const configuracionFinal = await obtenerConfiguracionClinicaSupabase();
+    guardarConfiguracionClinica(configuracionFinal);
+    return configuracionFinal;
+}
+
+export async function eliminarLogoClinicaSupabase() {
+    const supabase = crearClienteSupabase();
+    const { clinicaId } = await obtenerContextoClinica();
+    const actual = await obtenerConfiguracionClinicaSupabase();
+
+    const { error: errorDb } = await supabase
+        .from("configuraciones_clinicas")
+        .update({ logo_url: "", logo_path: "" })
+        .eq("clinica_id", clinicaId);
+
+    if (errorDb) throw new Error(errorDb.message);
+
+    if (actual.logoPath) {
+        await supabase.storage.from(BUCKET_LOGOS_CLINICAS).remove([actual.logoPath]);
+    }
+
+    const configuracionFinal = await obtenerConfiguracionClinicaSupabase();
+    guardarConfiguracionClinica(configuracionFinal);
+    return configuracionFinal;
 }

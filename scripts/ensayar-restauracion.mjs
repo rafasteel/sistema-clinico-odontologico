@@ -11,10 +11,12 @@ const identificador = s => '"' + s.replaceAll('"', '""') + '"';
 // Defaults de columnas incorporadas sin alterar las copias v3 anteriores.
 function filasCompatibles(item) {
     return item.datos.map(fila => {
-        if (item.tabla === "abonos_cuentas_cobrar") return { orden_cobro: null, ...fila };
+        if (item.tabla === "abonos_cuentas_cobrar") return { orden_cobro: null, numero_recibo: "", ...fila };
         if (item.tabla === "documentos_pacientes") return { estado_documento: "Activo", eliminacion_solicitada_en: null, eliminado_en: null, ...fila };
-        if (item.tabla === "ventas") return { tratamiento_id: null, ...fila };
+        if (item.tabla === "ventas") return { tratamiento_id: null, numero_recibo: "", ...fila };
         if (item.tabla === "tratamientos") return { abonado_historico: fila.abonado ?? 0, ...fila };
+        if (item.tabla === "configuraciones_clinicas") return { logo_url: "", logo_path: "", ...fila };
+        if (item.tabla === "usuarios_perfiles") return { notificaciones_revisadas: [], ...fila };
         return fila;
     });
 }

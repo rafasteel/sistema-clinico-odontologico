@@ -10,6 +10,7 @@ import {
     CreditCard,
     Eye,
     FileText,
+    ImagePlus,
     Mail,
     MapPin,
     MessageCircle,
@@ -34,8 +35,10 @@ import {
     POSClinica,
 } from "@/lib/configuracionClinica";
 import {
+    eliminarLogoClinicaSupabase,
     guardarConfiguracionClinicaSupabase,
     obtenerConfiguracionClinicaSupabase,
+    subirLogoClinicaSupabase,
 } from "@/lib/supabase/configuracionClinica";
 
 type FormularioConfiguracion = {
@@ -50,6 +53,8 @@ type FormularioConfiguracion = {
     comisionPOS: string;
     poses: POSClinica[];
     mensajeRecibo: string;
+    logoUrl: string;
+    logoPath: string;
 };
 
 type FormularioPOS = {
@@ -122,6 +127,8 @@ function convertirAFormulario(
         comisionPOS: configuracion.comisionPOS.toString(),
         poses,
         mensajeRecibo: configuracion.mensajeRecibo,
+        logoUrl: configuracion.logoUrl || "",
+        logoPath: configuracion.logoPath || "",
     };
 }
 
@@ -140,6 +147,7 @@ export default function ConfiguracionPage() {
     const [guardado, setGuardado] = useState(false);
     const [cargando, setCargando] = useState(true);
     const [guardando, setGuardando] = useState(false);
+    const [subiendoLogo, setSubiendoLogo] = useState(false);
     const [error, setError] = useState("");
 
     async function cargarConfiguracion() {
@@ -405,6 +413,8 @@ export default function ConfiguracionPage() {
                 comision: numero(pos.comision),
             })),
             mensajeRecibo: formulario.mensajeRecibo.trim(),
+            logoUrl: formulario.logoUrl,
+            logoPath: formulario.logoPath,
         };
 
         setGuardando(true);
@@ -469,6 +479,48 @@ export default function ConfiguracionPage() {
         }
     }
 
+    async function manejarSubidaLogo(archivo: File | null) {
+        if (!archivo) return;
+        setSubiendoLogo(true);
+        setError("");
+        try {
+            const actualizada = await subirLogoClinicaSupabase(archivo);
+            guardarConfiguracionClinica(actualizada);
+            setFormulario(convertirAFormulario(actualizada));
+            setGuardado(true);
+        } catch (errorActual) {
+            const mensaje =
+                errorActual instanceof Error
+                    ? errorActual.message
+                    : "No se pudo subir el logo de la clínica.";
+            setError(mensaje);
+            alert(mensaje);
+        } finally {
+            setSubiendoLogo(false);
+        }
+    }
+
+    async function quitarLogo() {
+        if (!window.confirm("¿Seguro que deseas quitar el logo de la clínica?")) return;
+        setSubiendoLogo(true);
+        setError("");
+        try {
+            const actualizada = await eliminarLogoClinicaSupabase();
+            guardarConfiguracionClinica(actualizada);
+            setFormulario(convertirAFormulario(actualizada));
+            setGuardado(true);
+        } catch (errorActual) {
+            const mensaje =
+                errorActual instanceof Error
+                    ? errorActual.message
+                    : "No se pudo eliminar el logo de la clínica.";
+            setError(mensaje);
+            alert(mensaje);
+        } finally {
+            setSubiendoLogo(false);
+        }
+    }
+
     const ventaEjemplo = 2500;
 
     const posEjemplo =
@@ -520,6 +572,70 @@ export default function ConfiguracionPage() {
                     <RotateCcw className={`h-4 w-4 ${cargando ? "animate-spin" : ""}`} />
                     {cargando ? "Cargando..." : "Recargar"}
                 </button>
+            </section>
+
+            <section className="mb-4 rounded-3xl border border-white bg-white/90 p-5 shadow-sm">
+                <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+                    <div className="flex items-center gap-4">
+                        <div className="flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-2xl border border-slate-200 bg-slate-50">
+                            {formulario.logoUrl ? (
+                                // eslint-disable-next-line @next/next/no-img-element
+                                <img
+                                    src={formulario.logoUrl}
+                                    alt={formulario.nombreClinica}
+                                    className="h-full w-full object-contain p-1.5"
+                                />
+                            ) : (
+                                <ImagePlus className="h-7 w-7 text-slate-400" />
+                            )}
+                        </div>
+                        <div>
+                            <p className="text-xs font-black uppercase tracking-[0.14em] text-teal-700">
+                                Logo de la clínica
+                            </p>
+                            <p className="mt-0.5 text-sm font-bold text-slate-800">
+                                {formulario.logoUrl ? "Logo configurado" : "Sin logo cargado"}
+                            </p>
+                            <p className="mt-0.5 text-xs text-slate-500">
+                                Se muestra en el menú lateral y en recibos impresos. PNG, JPG o WEBP (máx. 2 MB).
+                            </p>
+                        </div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2">
+                        <label className="inline-flex cursor-pointer items-center gap-2 rounded-xl bg-gradient-to-br from-teal-600 to-cyan-600 px-4 py-2.5 text-xs font-bold text-white shadow-sm hover:opacity-95">
+                            <ImagePlus className="h-4 w-4" />
+                            {subiendoLogo
+                                ? "Subiendo..."
+                                : formulario.logoUrl
+                                  ? "Cambiar logo"
+                                  : "Subir logo"}
+                            <input
+                                type="file"
+                                accept="image/png,image/jpeg,image/webp"
+                                disabled={subiendoLogo}
+                                onChange={(event) => {
+                                    const archivo = event.target.files?.[0] || null;
+                                    event.target.value = "";
+                                    void manejarSubidaLogo(archivo);
+                                }}
+                                className="hidden"
+                            />
+                        </label>
+
+                        {formulario.logoUrl && (
+                            <button
+                                type="button"
+                                disabled={subiendoLogo}
+                                onClick={() => void quitarLogo()}
+                                className="inline-flex items-center gap-1.5 rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs font-bold text-red-700 hover:bg-red-100 disabled:opacity-60"
+                            >
+                                <Trash2 className="h-3.5 w-3.5" />
+                                Quitar
+                            </button>
+                        )}
+                    </div>
+                </div>
             </section>
 
             <section className="grid gap-4 lg:grid-cols-4">

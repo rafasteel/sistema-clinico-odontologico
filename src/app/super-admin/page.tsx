@@ -99,6 +99,7 @@ type FormularioClinica = {
     adminUsuario: string;
     adminCorreo: string;
     adminPassword: string;
+    cargarPlantillaServicios: boolean;
 };
 
 type FormularioPago = {
@@ -129,6 +130,7 @@ const formularioClinicaInicial: FormularioClinica = {
     adminUsuario: "",
     adminCorreo: "",
     adminPassword: "",
+    cargarPlantillaServicios: true,
 };
 
 const formularioPagoInicial: FormularioPago = {
@@ -329,6 +331,7 @@ export default function SuperAdminPage() {
             adminUsuario: "",
             adminCorreo: "",
             adminPassword: "",
+            cargarPlantillaServicios: false,
         });
         setModalClinicaAbierto(true);
     }
@@ -1321,6 +1324,26 @@ Para confirmar escribí: ELIMINAR`
                                                         className="w-full rounded-2xl border border-white/10 bg-white px-4 py-3 text-sm text-slate-900 outline-none focus:border-teal-400 focus:ring-4 focus:ring-teal-100"
                                                     />
                                                 </div>
+
+                                                <label className="flex cursor-pointer items-start gap-3 rounded-2xl border border-white/10 bg-white/5 p-3.5 text-xs text-white/80">
+                                                    <input
+                                                        type="checkbox"
+                                                        checked={formularioClinica.cargarPlantillaServicios}
+                                                        onChange={(event) =>
+                                                            actualizarFormularioClinica(
+                                                                "cargarPlantillaServicios",
+                                                                event.target.checked
+                                                            )
+                                                        }
+                                                        className="mt-0.5 h-4 w-4 rounded accent-teal-500"
+                                                    />
+                                                    <span>
+                                                        <strong className="block text-white">
+                                                            Cargar plantilla inicial de servicios odontológicos
+                                                        </strong>
+                                                        Incluye 8 servicios base (consulta, profilaxis, resina, extracción, radiografía, sellante, endodoncia y blanqueamiento), configuración general y POS principal.
+                                                    </span>
+                                                </label>
                                             </div>
                                         </div>
                                     )}

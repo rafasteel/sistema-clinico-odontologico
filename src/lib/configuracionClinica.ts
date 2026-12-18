@@ -28,6 +28,8 @@ export type ConfiguracionClinica = {
     poses: POSClinica[];
 
     mensajeRecibo: string;
+    logoUrl: string;
+    logoPath: string;
 };
 
 export const CONFIGURACION_KEY = "configuracion_clinica_sistema_clinico";
@@ -55,6 +57,8 @@ export const CONFIGURACION_PREDETERMINADA: ConfiguracionClinica = {
     comisionPOS: 4,
     poses: POS_PREDETERMINADOS,
     mensajeRecibo: "Gracias por su preferencia.",
+    logoUrl: "",
+    logoPath: "",
 };
 
 function normalizarTexto(valor: unknown) {
@@ -157,6 +161,8 @@ function normalizarConfiguracion(
         mensajeRecibo:
             configuracion.mensajeRecibo ||
             CONFIGURACION_PREDETERMINADA.mensajeRecibo,
+        logoUrl: String(configuracion.logoUrl || "").trim(),
+        logoPath: String(configuracion.logoPath || "").trim(),
     };
 }
 

@@ -1,8 +1,6 @@
 "use client";
-import { cargarListasOperativas } from "@/lib/supabase/listasOperativas";
 
 import { usePerfilSistema } from "@/components/AccesoSistema";
-import { consultarSegunRol, puedeAccederRuta } from "@/lib/permisos";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
@@ -21,140 +19,15 @@ import {
 } from "lucide-react";
 import AppShell from "@/components/AppShell";
 import {
-    listarCitasSupabase,
-    type CitaSupabase,
-} from "@/lib/supabase/citas";
-import {
-    type CuentaCobrarSupabase,
-} from "@/lib/supabase/finanzas";
-import {
-    listarProductosInventarioSupabase,
-    type ProductoInventarioSupabase,
-} from "@/lib/supabase/inventario";
-import {
-    listarCuentasPagarSupabase,
-    type CuentaPagarSupabase,
-} from "@/lib/supabase/proveedores";
-import {
-    listarGastosSupabase,
-    type GastoSupabase,
-} from "@/lib/supabase/gastos";
-import {
-    listarCierresCajaSupabase,
-    type CierreCajaSupabase,
-} from "@/lib/supabase/cierresCaja";
-
-const REVISADAS_KEY = "notificaciones_revisadas_sistema_clinico";
-
-type PrioridadNotificacion = "Urgente" | "Alta" | "Media" | "Baja";
-
-type TipoNotificacion =
-    | "Cita"
-    | "Caja"
-    | "Cobranza"
-    | "Proveedor"
-    | "Inventario"
-    | "Respaldo"
-    | "Presupuesto"
-    | "Sistema";
-
-type NotificacionInterna = {
-    id: string;
-    tipo: TipoNotificacion;
-    modulo: string;
-    titulo: string;
-    descripcion: string;
-    prioridad: PrioridadNotificacion;
-    fecha: string;
-    href: string;
-};
+    cargarNotificacionesOperativasSupabase,
+    guardarNotificacionesRevisadasSupabase,
+    PRIORIDADES_NOTIFICACION,
+    type NotificacionInterna,
+    type PrioridadNotificacion,
+    type TipoNotificacion,
+} from "@/lib/supabase/notificaciones";
 
 type FiltroEstado = "Pendientes" | "Revisadas" | "Todas";
-
-const PRIORIDADES_NOTIFICACION: PrioridadNotificacion[] = [
-    "Urgente",
-    "Alta",
-    "Media",
-    "Baja",
-];
-
-function fechaHoyLocal() {
-    const fecha = new Date();
-    const year = fecha.getFullYear();
-    const month = String(fecha.getMonth() + 1).padStart(2, "0");
-    const day = String(fecha.getDate()).padStart(2, "0");
-
-    return `${year}-${month}-${day}`;
-}
-
-function fechaMasDias(dias: number) {
-    const fecha = new Date();
-    fecha.setDate(fecha.getDate() + dias);
-
-    const year = fecha.getFullYear();
-    const month = String(fecha.getMonth() + 1).padStart(2, "0");
-    const day = String(fecha.getDate()).padStart(2, "0");
-
-    return `${year}-${month}-${day}`;
-}
-
-function mesActualLocal() {
-    return fechaHoyLocal().slice(0, 7);
-}
-
-function horaActualLocal() {
-    const fecha = new Date();
-    const hours = String(fecha.getHours()).padStart(2, "0");
-    const minutes = String(fecha.getMinutes()).padStart(2, "0");
-
-    return `${hours}:${minutes}`;
-}
-
-function diferenciaDias(fechaBase: string, fechaComparar: string) {
-    if (!fechaBase || !fechaComparar) return 0;
-
-    const [yearA, monthA, dayA] = fechaBase.split("-").map(Number);
-    const [yearB, monthB, dayB] = fechaComparar.split("-").map(Number);
-
-    const a = new Date(yearA, monthA - 1, dayA).getTime();
-    const b = new Date(yearB, monthB - 1, dayB).getTime();
-
-    if (Number.isNaN(a) || Number.isNaN(b)) return 0;
-
-    return Math.ceil((b - a) / (1000 * 60 * 60 * 24));
-}
-
-function numero(valor: unknown) {
-    const convertido = Number(valor || 0);
-
-    if (Number.isNaN(convertido)) return 0;
-
-    return convertido;
-}
-
-function leerRevisadas() {
-    if (typeof window === "undefined") return [];
-
-    const datos = localStorage.getItem(REVISADAS_KEY);
-
-    if (!datos) return [];
-
-    try {
-        const lista = JSON.parse(datos) as unknown;
-
-        if (!Array.isArray(lista)) return [];
-
-        return lista.filter((item): item is string => typeof item === "string");
-    } catch {
-        return [];
-    }
-}
-
-function guardarRevisadas(ids: string[]) {
-    if (typeof window === "undefined") return;
-
-    localStorage.setItem(REVISADAS_KEY, JSON.stringify(ids));
-}
 
 function normalizarTexto(texto: unknown) {
     return String(texto || "")
@@ -231,289 +104,6 @@ function textoResumen(notificaciones: NotificacionInterna[], revisadas: string[]
     return "Todo está al día por ahora.";
 }
 
-function estadoVisualCuenta(fechaVencimiento: string | null, estado: string) {
-    if (estado === "Pagada" || estado === "Anulada") return estado;
-
-    if (fechaVencimiento && fechaVencimiento < fechaHoyLocal()) {
-        return "Vencida";
-    }
-
-    return estado;
-}
-
-function generarNotificacionesSupabase(datos: {
-    citas: CitaSupabase[];
-    cuentasCobrar: CuentaCobrarSupabase[];
-    cuentasPagar: CuentaPagarSupabase[];
-    productos: ProductoInventarioSupabase[];
-    gastos: GastoSupabase[];
-    cierres: CierreCajaSupabase[];
-    abonosPorCuenta: Record<string, number>;
-}) {
-    const hoy = fechaHoyLocal();
-    const horaActual = horaActualLocal();
-    const enTresDias = fechaMasDias(3);
-    const mesActual = mesActualLocal();
-    const notificaciones: NotificacionInterna[] = [];
-
-    datos.citas
-        .filter((cita) => cita.fecha === hoy)
-        .filter(
-            (cita) =>
-                cita.estado !== "Atendida" &&
-                cita.estado !== "Cobrada" &&
-                cita.estado !== "Cancelada" &&
-                cita.estado !== "No asistió"
-        )
-        .forEach((cita) => {
-            const citaAtrasada =
-                String(cita.hora || "").slice(0, 5) < horaActual &&
-                cita.estado !== "Confirmada";
-
-            notificaciones.push({
-                id: `cita-hoy-${cita.id}-${cita.estado}`,
-                tipo: "Cita",
-                modulo: "Agenda Médica",
-                titulo: citaAtrasada
-                    ? "Cita pendiente posiblemente atrasada"
-                    : "Cita pendiente para hoy",
-                descripcion: `${cita.paciente_nombre || "Paciente"} tiene ${cita.servicio_nombre || "servicio"
-                    } a las ${String(cita.hora || "").slice(0, 5)} con ${cita.doctor_nombre || "doctor no especificado"
-                    }.`,
-                prioridad: citaAtrasada ? "Alta" : "Media",
-                fecha: cita.fecha,
-                href: "/agenda",
-            });
-        });
-
-    datos.citas
-        .filter((cita) => cita.fecha > hoy && cita.fecha <= enTresDias)
-        .filter(
-            (cita) =>
-                cita.estado !== "Atendida" &&
-                cita.estado !== "Cobrada" &&
-                cita.estado !== "Cancelada" &&
-                cita.estado !== "No asistió"
-        )
-        .slice(0, 12)
-        .forEach((cita) => {
-            const dias = diferenciaDias(hoy, cita.fecha);
-
-            notificaciones.push({
-                id: `cita-proxima-${cita.id}-${cita.fecha}`,
-                tipo: "Cita",
-                modulo: "Agenda Médica",
-                titulo: "Cita próxima",
-                descripcion: `${cita.paciente_nombre || "Paciente"} tiene una cita en ${dias === 1 ? "1 día" : `${dias} días`
-                    }: ${cita.servicio_nombre || "servicio"} a las ${String(
-                        cita.hora || ""
-                    ).slice(0, 5)}.`,
-                prioridad: "Baja",
-                fecha: cita.fecha,
-                href: "/agenda",
-            });
-        });
-
-    datos.cuentasCobrar
-        .filter(
-            (cuenta) =>
-                cuenta.estado !== "Pagada" &&
-                cuenta.estado !== "Anulada" &&
-                numero(cuenta.saldo) > 0
-        )
-        .forEach((cuenta) => {
-            const estadoVisual = estadoVisualCuenta(
-                cuenta.fecha_vencimiento,
-                cuenta.estado
-            );
-            const dias = diferenciaDias(
-                cuenta.fecha_vencimiento || hoy,
-                hoy
-            );
-            const abonos = datos.abonosPorCuenta[cuenta.id] || 0;
-
-            if (estadoVisual === "Vencida") {
-                notificaciones.push({
-                    id: `cxc-vencida-${cuenta.id}-${cuenta.saldo}`,
-                    tipo: "Cobranza",
-                    modulo: "Cuentas por Cobrar",
-                    titulo: "Cuenta por cobrar vencida",
-                    descripcion: `${cuenta.paciente_nombre || "Paciente"} tiene saldo pendiente de C$ ${numero(
-                        cuenta.saldo
-                    ).toLocaleString("es-NI")} por ${cuenta.concepto || "crédito"
-                        }. Vencida hace ${Math.max(dias, 1)} día(s).`,
-                    prioridad: "Urgente",
-                    fecha: cuenta.fecha_vencimiento || cuenta.fecha,
-                    href: "/reporte-creditos",
-                });
-                return;
-            }
-
-            if (cuenta.fecha_vencimiento) {
-                const diasParaVencer = diferenciaDias(hoy, cuenta.fecha_vencimiento);
-
-                if (diasParaVencer >= 0 && diasParaVencer <= 3) {
-                    notificaciones.push({
-                        id: `cxc-proxima-${cuenta.id}-${cuenta.fecha_vencimiento}`,
-                        tipo: "Cobranza",
-                        modulo: "Cuentas por Cobrar",
-                        titulo: "Crédito próximo a vencer",
-                        descripcion: `${cuenta.paciente_nombre || "Paciente"} debe C$ ${numero(
-                            cuenta.saldo
-                        ).toLocaleString("es-NI")} y vence en ${diasParaVencer} día(s). Abonos registrados: ${abonos}.`,
-                        prioridad: "Alta",
-                        fecha: cuenta.fecha_vencimiento,
-                        href: "/cuentas-cobrar",
-                    });
-                }
-            }
-        });
-
-    datos.cuentasPagar
-        .filter(
-            (cuenta) =>
-                cuenta.estado !== "Pagada" &&
-                cuenta.estado !== "Anulada" &&
-                numero(cuenta.saldo) > 0
-        )
-        .forEach((cuenta) => {
-            const estadoVisual = estadoVisualCuenta(
-                cuenta.fecha_vencimiento,
-                cuenta.estado
-            );
-
-            if (estadoVisual === "Vencida") {
-                const dias = diferenciaDias(cuenta.fecha_vencimiento || hoy, hoy);
-
-                notificaciones.push({
-                    id: `cxp-vencida-${cuenta.id}-${cuenta.saldo}`,
-                    tipo: "Proveedor",
-                    modulo: "Proveedores",
-                    titulo: "Cuenta por pagar vencida",
-                    descripcion: `${cuenta.proveedor_nombre || "Proveedor"} tiene saldo pendiente de C$ ${numero(
-                        cuenta.saldo
-                    ).toLocaleString("es-NI")} por ${cuenta.concepto || "compra"
-                        }. Vencida hace ${Math.max(dias, 1)} día(s).`,
-                    prioridad: "Urgente",
-                    fecha: cuenta.fecha_vencimiento || cuenta.fecha,
-                    href: "/proveedores",
-                });
-            }
-        });
-
-    datos.productos
-        .filter((producto) => producto.estado === "Activo")
-        .forEach((producto) => {
-            const stock = numero(producto.stock);
-            const stockMinimo = numero(producto.stock_minimo);
-
-            if (stock <= stockMinimo) {
-                notificaciones.push({
-                    id: `inventario-stock-${producto.id}-${stock}`,
-                    tipo: "Inventario",
-                    modulo: "Almacén e Inventario",
-                    titulo: "Producto bajo stock",
-                    descripcion: `${producto.nombre || "Producto"} tiene stock ${stock} ${producto.unidad || ""
-                        }. Mínimo configurado: ${stockMinimo}.`,
-                    prioridad: stock <= 0 ? "Urgente" : "Alta",
-                    fecha: hoy,
-                    href: "/inventario",
-                });
-            }
-
-            if (producto.vencimiento) {
-                const diasVencimiento = diferenciaDias(hoy, producto.vencimiento);
-
-                if (diasVencimiento < 0) {
-                    notificaciones.push({
-                        id: `inventario-vencido-${producto.id}-${producto.vencimiento}`,
-                        tipo: "Inventario",
-                        modulo: "Almacén e Inventario",
-                        titulo: "Producto vencido",
-                        descripcion: `${producto.nombre || "Producto"} venció el ${producto.vencimiento
-                            }. Revisar antes de usar o vender.`,
-                        prioridad: "Urgente",
-                        fecha: producto.vencimiento,
-                        href: "/inventario",
-                    });
-                } else if (diasVencimiento <= 30) {
-                    notificaciones.push({
-                        id: `inventario-vence-${producto.id}-${producto.vencimiento}`,
-                        tipo: "Inventario",
-                        modulo: "Almacén e Inventario",
-                        titulo: "Producto próximo a vencer",
-                        descripcion: `${producto.nombre || "Producto"} vence en ${diasVencimiento} día(s).`,
-                        prioridad: "Alta",
-                        fecha: producto.vencimiento,
-                        href: "/inventario",
-                    });
-                }
-            }
-        });
-
-    const cierreHoy = datos.cierres.find(
-        (cierre) => cierre.fecha === hoy && cierre.estado !== "Anulado"
-    );
-
-    if (!cierreHoy) {
-        notificaciones.push({
-            id: `cierre-pendiente-${hoy}`,
-            tipo: "Caja",
-            modulo: "Cierre de Caja",
-            titulo: "Cierre de caja pendiente",
-            descripcion: "Todavía no hay cierre de caja registrado para el día de hoy.",
-            prioridad: "Media",
-            fecha: hoy,
-            href: "/cierre-caja",
-        });
-    }
-
-    datos.cierres
-        .filter(
-            (cierre) =>
-                cierre.fecha.startsWith(mesActual) &&
-                cierre.estado === "Con diferencia"
-        )
-        .forEach((cierre) => {
-            notificaciones.push({
-                id: `cierre-diferencia-${cierre.id}-${cierre.fecha}`,
-                tipo: "Caja",
-                modulo: "Cierre de Caja",
-                titulo: "Cierre con diferencia",
-                descripcion: `El cierre del ${cierre.fecha} quedó con diferencia. Revisar efectivo, tarjeta o transferencia.`,
-                prioridad: "Alta",
-                fecha: cierre.fecha,
-                href: "/cierre-caja",
-            });
-        });
-
-    const gastosMes = datos.gastos.filter(
-        (gasto) => gasto.estado === "Activo" && gasto.fecha.startsWith(mesActual)
-    );
-
-    const gastoMayor = gastosMes.reduce<GastoSupabase | null>((mayor, gasto) => {
-        if (!mayor) return gasto;
-        return numero(gasto.monto) > numero(mayor.monto) ? gasto : mayor;
-    }, null);
-
-    if (gastoMayor && numero(gastoMayor.monto) >= 5000) {
-        notificaciones.push({
-            id: `gasto-alto-${gastoMayor.id}-${gastoMayor.monto}`,
-            tipo: "Caja",
-            modulo: "Control de Gastos",
-            titulo: "Gasto alto registrado",
-            descripcion: `${gastoMayor.categoria || "Gasto"} por C$ ${numero(
-                gastoMayor.monto
-            ).toLocaleString("es-NI")} registrado el ${gastoMayor.fecha}.`,
-            prioridad: "Media",
-            fecha: gastoMayor.fecha,
-            href: "/gastos",
-        });
-    }
-
-    return notificaciones;
-}
-
 export default function NotificacionesPage() {
     const perfil = usePerfilSistema();
     const [notificaciones, setNotificaciones] = useState<NotificacionInterna[]>([]);
@@ -532,44 +122,9 @@ export default function NotificacionesPage() {
         setError("");
 
         try {
-            setRevisadas(leerRevisadas());
-
-            const hoy = fechaHoyLocal();
-            const enTresDias = fechaMasDias(3);
-
-            const [
-                citas,
-                listas,
-                cuentasPagar,
-                productos,
-                gastos,
-                cierres,
-            ] = await Promise.all([
-                consultarSegunRol(perfil.rol, "citas", () => listarCitasSupabase(hoy, enTresDias)),
-                cargarListasOperativas(["cuentas_cobrar", "abonos_cuentas_cobrar"]),
-                consultarSegunRol(perfil.rol, "cuentasPagar", () => listarCuentasPagarSupabase()),
-                consultarSegunRol(perfil.rol, "productos", () => listarProductosInventarioSupabase()),
-                consultarSegunRol(perfil.rol, "gastos", () => listarGastosSupabase(mesActualLocal())),
-                consultarSegunRol(perfil.rol, "cierres", () => listarCierresCajaSupabase()),
-            ]);
-
-            const cuentasCobrar = listas.cuentas_cobrar;
-            const abonosPorCuenta: Record<string, number> = {};
-            for (const abono of listas.abonos_cuentas_cobrar) if (abono.estado !== "Anulado") {
-                abonosPorCuenta[abono.cuenta_id] = (abonosPorCuenta[abono.cuenta_id] || 0) + 1;
-            }
-
-            setNotificaciones(
-                generarNotificacionesSupabase({
-                    citas,
-                    cuentasCobrar,
-                    cuentasPagar,
-                    productos,
-                    gastos,
-                    cierres,
-                    abonosPorCuenta,
-                }).filter(n => puedeAccederRuta(perfil.rol, n.href))
-            );
+            const resultado = await cargarNotificacionesOperativasSupabase(perfil.rol);
+            setNotificaciones(resultado.notificaciones);
+            setRevisadas(resultado.revisadas);
         } catch (errorActual) {
             const mensaje =
                 errorActual instanceof Error
@@ -588,26 +143,35 @@ export default function NotificacionesPage() {
         return () => clearTimeout(tarea);
     }, [cargarNotificaciones]);
 
+    async function persistirRevisadas(nuevaLista: string[], anterior: string[]) {
+        setRevisadas(nuevaLista);
+        try {
+            const guardadas = await guardarNotificacionesRevisadasSupabase(nuevaLista);
+            setRevisadas(guardadas);
+        } catch (errorActual) {
+            setRevisadas(anterior);
+            setError(
+                errorActual instanceof Error
+                    ? errorActual.message
+                    : "No se pudo guardar el estado de la notificación."
+            );
+        }
+    }
+
     function marcarRevisada(id: string) {
         const nuevaLista = revisadas.includes(id) ? revisadas : [id, ...revisadas];
-
-        setRevisadas(nuevaLista);
-        guardarRevisadas(nuevaLista);
+        void persistirRevisadas(nuevaLista, revisadas);
     }
 
     function marcarPendiente(id: string) {
         const nuevaLista = revisadas.filter((item) => item !== id);
-
-        setRevisadas(nuevaLista);
-        guardarRevisadas(nuevaLista);
+        void persistirRevisadas(nuevaLista, revisadas);
     }
 
     function marcarTodasRevisadas() {
         const ids = notificaciones.map((notificacion) => notificacion.id);
         const nuevaLista = Array.from(new Set([...revisadas, ...ids]));
-
-        setRevisadas(nuevaLista);
-        guardarRevisadas(nuevaLista);
+        void persistirRevisadas(nuevaLista, revisadas);
     }
 
     const notificacionesFiltradas = useMemo(() => {
