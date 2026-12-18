@@ -2,14 +2,18 @@
 
 import { useCargaInicial } from "@/hooks/useCargaInicial";
 import Link from "next/link";
-import { useState } from "react";
+import { useRef, useState, type PointerEvent } from "react";
 import { useParams } from "next/navigation";
 import {
     ArrowLeft,
+    CheckCircle2,
     ClipboardList,
+    Eraser,
     FileText,
+    PenTool,
     Printer,
     RefreshCcw,
+    Save,
 } from "lucide-react";
 import {
     ConfiguracionClinica,
@@ -22,6 +26,8 @@ import {
     obtenerPacienteSupabase,
     type PacienteSupabase,
 } from "@/lib/supabase/pacientes";
+import { subirDocumentoPacienteSupabase } from "@/lib/supabase/documentosPacientes";
+import { fechaHoyClinica, horaActualClinica } from "@/lib/fechas";
 
 type Paciente = {
     id: string;
@@ -51,12 +57,7 @@ type ResultadoPacienteFlexible =
     };
 
 function fechaHoyLocal() {
-    const fecha = new Date();
-    const year = fecha.getFullYear();
-    const month = String(fecha.getMonth() + 1).padStart(2, "0");
-    const day = String(fecha.getDate()).padStart(2, "0");
-
-    return `${year}-${month}-${day}`;
+    return fechaHoyClinica();
 }
 
 function texto(valor: unknown, respaldo = "") {
@@ -200,6 +201,12 @@ export default function ConsentimientoPacientePage() {
     );
     const [doctor, setDoctor] = useState("");
     const [observaciones, setObservaciones] = useState("");
+    const canvasRef = useRef<HTMLCanvasElement | null>(null);
+    const dibujandoRef = useRef(false);
+    const [firmaDataUrl, setFirmaDataUrl] = useState("");
+    const [firmaFechaHora, setFirmaFechaHora] = useState("");
+    const [guardandoFirma, setGuardandoFirma] = useState(false);
+    const [documentoGuardadoId, setDocumentoGuardadoId] = useState("");
 
     async function cargarDatos() {
         setCargando(true);
@@ -250,6 +257,156 @@ export default function ConsentimientoPacientePage() {
 
     function imprimir() {
         window.print();
+    }
+
+    function coordenadasCanvas(event: PointerEvent<HTMLCanvasElement>) {
+        const canvas = canvasRef.current;
+        if (!canvas) return { x: 0, y: 0 };
+        const rect = canvas.getBoundingClientRect();
+        return {
+            x: ((event.clientX - rect.left) * canvas.width) / rect.width,
+            y: ((event.clientY - rect.top) * canvas.height) / rect.height,
+        };
+    }
+
+    function iniciarTrazo(event: PointerEvent<HTMLCanvasElement>) {
+        const canvas = canvasRef.current;
+        const ctx = canvas?.getContext("2d");
+        if (!canvas || !ctx) return;
+        event.currentTarget.setPointerCapture(event.pointerId);
+        dibujandoRef.current = true;
+        const { x, y } = coordenadasCanvas(event);
+        ctx.strokeStyle = "#0f172a";
+        ctx.lineWidth = 2.4;
+        ctx.lineCap = "round";
+        ctx.lineJoin = "round";
+        ctx.beginPath();
+        ctx.moveTo(x, y);
+    }
+
+    function moverTrazo(event: PointerEvent<HTMLCanvasElement>) {
+        if (!dibujandoRef.current) return;
+        const canvas = canvasRef.current;
+        const ctx = canvas?.getContext("2d");
+        if (!canvas || !ctx) return;
+        const { x, y } = coordenadasCanvas(event);
+        ctx.lineTo(x, y);
+        ctx.stroke();
+    }
+
+    function terminarTrazo() {
+        if (!dibujandoRef.current) return;
+        dibujandoRef.current = false;
+        const canvas = canvasRef.current;
+        if (!canvas) return;
+        setFirmaDataUrl(canvas.toDataURL("image/png"));
+        setFirmaFechaHora(`${fechaHoyClinica()} ${horaActualClinica()}`);
+        setDocumentoGuardadoId("");
+    }
+
+    function limpiarFirma() {
+        const canvas = canvasRef.current;
+        const ctx = canvas?.getContext("2d");
+        if (canvas && ctx) {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+        }
+        setFirmaDataUrl("");
+        setFirmaFechaHora("");
+        setDocumentoGuardadoId("");
+    }
+
+    async function archivarConsentimientoFirmado() {
+        if (!paciente) return;
+        if (!firmaDataUrl) {
+            alert("Primero registrá la firma digital del paciente en el recuadro.");
+            return;
+        }
+        setGuardandoFirma(true);
+        try {
+            const docCanvas = document.createElement("canvas");
+            docCanvas.width = 1000;
+            docCanvas.height = 760;
+            const ctx = docCanvas.getContext("2d");
+            if (!ctx) throw new Error("No se pudo generar el documento firmado.");
+
+            ctx.fillStyle = "#ffffff";
+            ctx.fillRect(0, 0, docCanvas.width, docCanvas.height);
+            ctx.strokeStyle = "#0f172a";
+            ctx.lineWidth = 3;
+            ctx.strokeRect(24, 24, docCanvas.width - 48, docCanvas.height - 48);
+
+            ctx.fillStyle = "#0f172a";
+            ctx.font = "bold 28px sans-serif";
+            ctx.fillText("CONSENTIMIENTO INFORMADO FIRMADO", 56, 82);
+
+            ctx.fillStyle = "#475569";
+            ctx.font = "bold 16px sans-serif";
+            ctx.fillText(configuracion.nombreClinica || "Clínica Odontológica", 56, 112);
+
+            ctx.fillStyle = "#1e293b";
+            ctx.font = "16px sans-serif";
+            const sello = firmaFechaHora || `${fechaHoyClinica()} ${horaActualClinica()}`;
+            const lineas = [
+                `Paciente: ${paciente.nombre}`,
+                `Cédula / ID: ${paciente.cedula || "No registrada"}`,
+                `Procedimiento autorizado: ${procedimiento || "No especificado"}`,
+                `Profesional tratante: ${doctor || "No especificado"}`,
+                `Fecha y hora de firma digital: ${sello}`,
+                `Observaciones: ${observaciones || "Sin observaciones adicionales."}`,
+                "",
+                "Declaración: El paciente confirma haber recibido información clara sobre el procedimiento,",
+                "riesgos, alternativas y cuidados, y autoriza libre y voluntariamente su realización.",
+            ];
+            lineas.forEach((linea, i) => {
+                ctx.fillText(linea.slice(0, 105), 56, 165 + i * 28);
+            });
+
+            const imagenFirma = new Image();
+            await new Promise<void>((resolve, reject) => {
+                imagenFirma.onload = () => resolve();
+                imagenFirma.onerror = () => reject(new Error("No se pudo procesar la firma."));
+                imagenFirma.src = firmaDataUrl;
+            });
+
+            ctx.strokeStyle = "#cbd5e1";
+            ctx.lineWidth = 1.5;
+            ctx.strokeRect(56, 445, 520, 210);
+            ctx.drawImage(imagenFirma, 66, 455, 500, 190);
+
+            ctx.fillStyle = "#334155";
+            ctx.font = "bold 14px sans-serif";
+            ctx.fillText(`Firma digital del paciente: ${paciente.nombre}`, 56, 682);
+            ctx.font = "13px sans-serif";
+            ctx.fillText(`Documento archivado electrónicamente · ${sello}`, 56, 706);
+
+            const blob = await new Promise<Blob | null>((resolve) =>
+                docCanvas.toBlob((b) => resolve(b), "image/png")
+            );
+            if (!blob) throw new Error("No se pudo exportar la imagen del consentimiento.");
+
+            const archivo = new File(
+                [blob],
+                `consentimiento-firmado-${fechaHoyClinica()}.png`,
+                { type: "image/png" }
+            );
+            const guardado = await subirDocumentoPacienteSupabase({
+                paciente_id: paciente.id,
+                archivo,
+                categoria: "Consentimiento firmado",
+                descripcion: `Procedimiento: ${procedimiento || "General"} · Doctor: ${
+                    doctor || "No especificado"
+                } · Firmado digitalmente el ${sello}`,
+            });
+            setDocumentoGuardadoId(guardado.id);
+        } catch (errorActual) {
+            alert(
+                errorActual instanceof Error
+                    ? errorActual.message
+                    : "No se pudo guardar el consentimiento firmado en el expediente."
+            );
+        } finally {
+            setGuardandoFirma(false);
+        }
     }
 
     if (cargando) {
@@ -464,32 +621,107 @@ export default function ConsentimientoPacientePage() {
                         className="w-full rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm font-medium outline-none focus:border-teal-400 focus:ring-4 focus:ring-teal-100"
                     />
                 </div>
+
+                <div className="mt-5 border-t border-slate-100 pt-5">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                            <h3 className="flex items-center gap-2 text-xs font-black uppercase tracking-[0.12em] text-teal-700">
+                                <PenTool className="h-4 w-4" />
+                                Firma digital del paciente (pantalla / tablet)
+                            </h3>
+                            <p className="mt-0.5 text-xs text-slate-500">
+                                El paciente puede firmar directamente aquí para imprimir o archivar en su expediente.
+                            </p>
+                        </div>
+
+                        <div className="flex flex-wrap gap-2">
+                            <button
+                                type="button"
+                                onClick={limpiarFirma}
+                                className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-bold text-slate-600 hover:bg-slate-50"
+                            >
+                                <Eraser className="h-3.5 w-3.5" />
+                                Limpiar
+                            </button>
+                            <button
+                                type="button"
+                                disabled={!firmaDataUrl || guardandoFirma}
+                                onClick={() => void archivarConsentimientoFirmado()}
+                                className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-br from-teal-600 to-cyan-600 px-4 py-2 text-xs font-bold text-white shadow-sm hover:opacity-95 disabled:opacity-50"
+                            >
+                                <Save className="h-3.5 w-3.5" />
+                                {guardandoFirma
+                                    ? "Archivando..."
+                                    : "Archivar firmado en expediente"}
+                            </button>
+                        </div>
+                    </div>
+
+                    <div className="mt-3 overflow-hidden rounded-2xl border-2 border-dashed border-slate-300 bg-slate-50">
+                        <canvas
+                            ref={canvasRef}
+                            width={680}
+                            height={180}
+                            onPointerDown={iniciarTrazo}
+                            onPointerMove={moverTrazo}
+                            onPointerUp={terminarTrazo}
+                            onPointerLeave={terminarTrazo}
+                            style={{ touchAction: "none" }}
+                            className="h-[160px] w-full cursor-crosshair bg-white"
+                        />
+                    </div>
+
+                    {documentoGuardadoId && (
+                        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs font-bold text-emerald-800">
+                            <span className="flex items-center gap-2">
+                                <CheckCircle2 className="h-4 w-4 shrink-0" />
+                                Consentimiento firmado guardado permanentemente en Documentos del paciente.
+                            </span>
+                            <Link
+                                href={`/pacientes/${paciente.id}/documentos`}
+                                className="underline hover:text-emerald-950"
+                            >
+                                Ver en expediente
+                            </Link>
+                        </div>
+                    )}
+                </div>
             </section>
 
             <section className="print-document mx-auto max-w-4xl rounded-2xl border border-slate-300 bg-white p-5 shadow-[0_18px_50px_rgba(15,23,42,0.10)]">
                 <header className="print-section border-b-2 border-slate-900 pb-3">
                     <div className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
-                        <div>
-                            <p className="text-[10px] font-black uppercase tracking-[0.18em] text-slate-500">
-                                {configuracion.nombreClinica}
-                            </p>
-
-                            <h1 className="print-title mt-1 text-2xl font-black uppercase tracking-tight text-slate-950">
-                                Consentimiento informado
-                            </h1>
-
-                            <div className="print-small mt-1 max-w-2xl text-[11px] leading-4 text-slate-700">
-                                <p>
-                                    {configuracion.direccion || "Dirección no registrada"}
+                        <div className="flex items-start gap-3">
+                            {configuracion.logoUrl && (
+                                // eslint-disable-next-line @next/next/no-img-element
+                                <img
+                                    src={configuracion.logoUrl}
+                                    alt={configuracion.nombreClinica}
+                                    className="h-14 w-14 shrink-0 rounded-xl border border-slate-200 bg-white object-contain p-1"
+                                />
+                            )}
+                            <div>
+                                <p className="text-[10px] font-black uppercase tracking-[0.18em] text-slate-500">
+                                    {configuracion.nombreClinica}
                                 </p>
-                                <p>
-                                    Tel: {configuracion.telefono || "No registrado"} · WhatsApp:{" "}
-                                    {configuracion.whatsapp || "No registrado"} · RUC:{" "}
-                                    {configuracion.ruc || "No registrado"}
-                                </p>
-                                {configuracion.correo && (
-                                    <p>Correo: {configuracion.correo}</p>
-                                )}
+
+                                <h1 className="print-title mt-1 text-2xl font-black uppercase tracking-tight text-slate-950">
+                                    Consentimiento informado
+                                </h1>
+
+                                <div className="print-small mt-1 max-w-2xl text-[11px] leading-4 text-slate-700">
+                                    <p>
+                                        {configuracion.direccion || "Dirección no registrada"}
+                                    </p>
+                                    <p>
+                                        Tel: {configuracion.telefono || "No registrado"} · WhatsApp:{" "}
+                                        {configuracion.whatsapp || "No registrado"} · RUC:{" "}
+                                        {configuracion.ruc || "No registrado"}
+                                    </p>
+                                    {configuracion.correo && (
+                                        <p>Correo: {configuracion.correo}</p>
+                                    )}
+                                </div>
                             </div>
                         </div>
 
@@ -681,13 +913,23 @@ export default function ConsentimientoPacientePage() {
                 </section>
 
                 <section className="print-section mt-7 grid gap-8 md:grid-cols-2 print:mt-5">
-                    <div className="pt-7 print:pt-5">
+                    <div className={firmaDataUrl ? "pt-1" : "pt-7 print:pt-5"}>
+                        {firmaDataUrl && (
+                            // eslint-disable-next-line @next/next/no-img-element
+                            <img
+                                src={firmaDataUrl}
+                                alt="Firma digital del paciente"
+                                className="mx-auto mb-1 h-16 max-w-[260px] object-contain"
+                            />
+                        )}
                         <div className="border-t border-slate-500 pt-1.5 text-center">
                             <p className="text-xs font-black text-slate-950">
                                 Firma del paciente / responsable
                             </p>
                             <p className="text-[10px] text-slate-500">
-                                Acepto y autorizo el procedimiento
+                                {firmaFechaHora
+                                    ? `Firmado digitalmente el ${firmaFechaHora}`
+                                    : "Acepto y autorizo el procedimiento"}
                             </p>
                         </div>
                     </div>

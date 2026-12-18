@@ -50,6 +50,14 @@ import {
     type CompraProveedorSupabase,
     type CuentaPagarSupabase,
 } from "@/lib/supabase/proveedores";
+import {
+    listarDoctoresSupabase,
+    type DoctorSupabase,
+} from "@/lib/supabase/doctoresServicios";
+import {
+    listarCitasSupabase,
+    type CitaSupabase,
+} from "@/lib/supabase/citas";
 
 type Venta = {
     id: string;
@@ -586,6 +594,8 @@ export default function ReportesPage() {
     const [productos, setProductos] = useState<Producto[]>([]);
     const [compras, setCompras] = useState<CompraProveedor[]>([]);
     const [cierres, setCierres] = useState<CierreCaja[]>([]);
+    const [doctores, setDoctores] = useState<DoctorSupabase[]>([]);
+    const [citasPeriodo, setCitasPeriodo] = useState<CitaSupabase[]>([]);
 
     const [mesSeleccionado, setMesSeleccionado] = useState(mesActualLocal());
     const [busqueda, setBusqueda] = useState("");
@@ -609,9 +619,15 @@ export default function ReportesPage() {
             const fechaInicio = `${mesSeleccionado}-01`;
             const fechaFin = ultimoDiaMes(mesSeleccionado);
 
-            const datos = await cargarLecturaCompleta("reportes", fechaInicio, fechaFin);
+            const [datos, doctoresSupabase, citasSupabase] = await Promise.all([
+                cargarLecturaCompleta("reportes", fechaInicio, fechaFin),
+                listarDoctoresSupabase().catch(() => [] as DoctorSupabase[]),
+                listarCitasSupabase(fechaInicio, fechaFin).catch(() => [] as CitaSupabase[]),
+            ]);
             if (carga !== cargaActual.current) return;
             setTotales(datos.totales);
+            setDoctores(doctoresSupabase);
+            setCitasPeriodo(citasSupabase);
             const { ventas: ventasSupabase, gastos: gastosSupabase, cuentas_cobrar: cuentasCobrarSupabase, cierres_caja: cierresSupabase, productos_inventario: productosSupabase, compras_proveedores: comprasSupabase, cuentas_pagar: cuentasPagarSupabase } = datos;
             setVentas(ventasSupabase.map(convertirVenta));
             setGastos(gastosSupabase.map(convertirGasto));
@@ -668,6 +684,94 @@ export default function ReportesPage() {
                 cierre.estado !== "Anulado"
         );
     }, [cierres, mesSeleccionado]);
+
+    const liquidacionDoctores = useMemo(() => {
+        const ventasPorCita = new Map<string, number>();
+        for (const venta of ventasPeriodo) {
+            if (!venta.citaId || esAbonoVenta(venta)) continue;
+            ventasPorCita.set(
+                venta.citaId,
+                (ventasPorCita.get(venta.citaId) || 0) + Number(venta.total || 0)
+            );
+        }
+
+        const doctoresPorId = new Map<string, DoctorSupabase>();
+        const doctoresPorNombre = new Map<string, DoctorSupabase>();
+        for (const doc of doctores) {
+            doctoresPorId.set(doc.id, doc);
+            doctoresPorNombre.set(normalizarTexto(doc.nombre), doc);
+        }
+
+        const acumulado = new Map<
+            string,
+            {
+                id: string;
+                nombre: string;
+                especialidad: string;
+                numeroColegiado: string;
+                comisionPorcentaje: number;
+                citasAtendidas: number;
+                produccionBruta: number;
+                comisionCalculada: number;
+            }
+        >();
+
+        for (const doc of doctores) {
+            if (doc.estado !== "Activo") continue;
+            acumulado.set(doc.id, {
+                id: doc.id,
+                nombre: doc.nombre,
+                especialidad: doc.especialidad || "",
+                numeroColegiado: doc.numero_colegiado || "",
+                comisionPorcentaje: Number(doc.comision_porcentaje || 0),
+                citasAtendidas: 0,
+                produccionBruta: 0,
+                comisionCalculada: 0,
+            });
+        }
+
+        for (const cita of citasPeriodo) {
+            if (cita.estado !== "Atendida" && cita.estado !== "Cobrada") continue;
+            const doc =
+                (cita.doctor_id ? doctoresPorId.get(cita.doctor_id) : undefined) ||
+                doctoresPorNombre.get(normalizarTexto(cita.doctor_nombre));
+            const clave = doc?.id || `nombre:${normalizarTexto(cita.doctor_nombre || "sin-doctor")}`;
+            const porcentaje = Number(doc?.comision_porcentaje || 0);
+            const facturado = ventasPorCita.has(cita.id)
+                ? ventasPorCita.get(cita.id) || 0
+                : Number(cita.costo || 0);
+
+            const actual = acumulado.get(clave) || {
+                id: clave,
+                nombre: doc?.nombre || cita.doctor_nombre || "Sin doctor asignado",
+                especialidad: doc?.especialidad || "",
+                numeroColegiado: doc?.numero_colegiado || "",
+                comisionPorcentaje: porcentaje,
+                citasAtendidas: 0,
+                produccionBruta: 0,
+                comisionCalculada: 0,
+            };
+
+            actual.citasAtendidas += 1;
+            actual.produccionBruta += facturado;
+            actual.comisionCalculada =
+                Math.round(actual.produccionBruta * (actual.comisionPorcentaje / 100) * 100) /
+                100;
+            acumulado.set(clave, actual);
+        }
+
+        return Array.from(acumulado.values()).sort(
+            (a, b) => b.produccionBruta - a.produccionBruta || b.citasAtendidas - a.citasAtendidas
+        );
+    }, [doctores, citasPeriodo, ventasPeriodo]);
+
+    const totalComisionesPeriodo = useMemo(
+        () =>
+            Math.round(
+                liquidacionDoctores.reduce((sum, item) => sum + item.comisionCalculada, 0) * 100
+            ) / 100,
+        [liquidacionDoctores]
+    );
 
     const ventasBrutas = totales?.ventasBrutas ?? 0;
 
@@ -1691,6 +1795,83 @@ export default function ReportesPage() {
                             </div>
                         </div>
                     </div>
+                </div>
+            </section>
+
+            <section className="mt-4 glass-card overflow-hidden rounded-2xl">
+                <div className="flex flex-col gap-2 border-b border-black/[0.04] px-6 py-4 sm:flex-row sm:items-center sm:justify-between">
+                    <div>
+                        <h3 className="text-[16px] font-bold text-slate-800">
+                            Liquidación y comisiones por doctor ({mesSeleccionado})
+                        </h3>
+                        <p className="mono mt-0.5 text-[10px] text-slate-400">
+                            Calculado sobre citas atendidas/cobradas del período y el % configurado en Doctores y Servicios
+                        </p>
+                    </div>
+                    <div className="rounded-xl bg-teal-50 px-4 py-2 text-right">
+                        <p className="text-[10px] font-bold uppercase tracking-wider text-teal-700">
+                            Total comisiones
+                        </p>
+                        <p className="text-sm font-black text-teal-800">
+                            {formatoMoneda(totalComisionesPeriodo, configuracion.simboloMoneda)}
+                        </p>
+                    </div>
+                </div>
+
+                <div className="overflow-x-auto p-5">
+                    {liquidacionDoctores.length === 0 ? (
+                        <p className="rounded-2xl bg-slate-50 p-6 text-center text-xs font-semibold text-slate-500">
+                            No hay doctores activos ni citas atendidas registradas en este mes.
+                        </p>
+                    ) : (
+                        <table className="w-full min-w-[640px] border-collapse text-left text-xs">
+                            <thead>
+                                <tr className="border-b border-slate-200 text-[10px] font-black uppercase tracking-wider text-slate-400">
+                                    <th className="py-2.5 pr-4">Doctor</th>
+                                    <th className="py-2.5 pr-4">Registro</th>
+                                    <th className="py-2.5 pr-4 text-right">Citas</th>
+                                    <th className="py-2.5 pr-4 text-right">Producción</th>
+                                    <th className="py-2.5 pr-4 text-right">% Comisión</th>
+                                    <th className="py-2.5 text-right">A liquidar</th>
+                                </tr>
+                            </thead>
+                            <tbody className="divide-y divide-slate-100">
+                                {liquidacionDoctores.map((item) => (
+                                    <tr key={item.id} className="hover:bg-slate-50/70">
+                                        <td className="py-3 pr-4">
+                                            <p className="font-bold text-slate-800">{item.nombre}</p>
+                                            {item.especialidad && (
+                                                <p className="text-[11px] text-slate-400">
+                                                    {item.especialidad}
+                                                </p>
+                                            )}
+                                        </td>
+                                        <td className="py-3 pr-4 font-medium text-slate-500">
+                                            {item.numeroColegiado || "—"}
+                                        </td>
+                                        <td className="py-3 pr-4 text-right font-bold text-slate-700">
+                                            {item.citasAtendidas}
+                                        </td>
+                                        <td className="py-3 pr-4 text-right font-bold text-slate-800">
+                                            {formatoMoneda(
+                                                item.produccionBruta,
+                                                configuracion.simboloMoneda
+                                            )}
+                                        </td>
+                                        <td className="py-3 pr-4 text-right font-bold text-teal-700">
+                                            {item.comisionPorcentaje}%
+                                        </td>
+                                        <td className="py-3 text-right font-black text-emerald-700">
+                                            {formatoMoneda(
+                                                item.comisionCalculada,
+                                                configuracion.simboloMoneda
+                                            )}
+                                        </td>
+                                    </tr>
+                                ))}
+                            </tbody>
+                        </table>
+                    )}
                 </div>
             </section>
         </AppShell>

@@ -13,6 +13,8 @@ export type DoctorSupabase = {
     correo: string;
     color: string;
     observaciones: string;
+    numero_colegiado?: string;
+    comision_porcentaje?: number;
     estado: EstadoRegistroClinico;
     creado_por: string | null;
     creado_en: string;
@@ -40,6 +42,8 @@ export type FormularioDoctorSupabase = {
     correo: string;
     color: string;
     observaciones: string;
+    numero_colegiado?: string;
+    comision_porcentaje?: number;
     estado: EstadoRegistroClinico;
 };
 
@@ -99,6 +103,8 @@ export async function crearDoctorSupabase(formulario: FormularioDoctorSupabase) 
         throw new Error("El nombre del doctor es obligatorio.");
     }
 
+    const comision = Math.min(100, Math.max(0, numero(formulario.comision_porcentaje, 0)));
+
     const { data, error } = await supabase
         .from("doctores")
         .insert({
@@ -109,6 +115,8 @@ export async function crearDoctorSupabase(formulario: FormularioDoctorSupabase) 
             correo: texto(formulario.correo),
             color: texto(formulario.color) || "#0d9488",
             observaciones: texto(formulario.observaciones),
+            numero_colegiado: texto(formulario.numero_colegiado),
+            comision_porcentaje: comision,
             estado: formulario.estado || "Activo",
             creado_por: perfil.id,
         })
@@ -133,6 +141,8 @@ export async function actualizarDoctorSupabase(
         throw new Error("El nombre del doctor es obligatorio.");
     }
 
+    const comision = Math.min(100, Math.max(0, numero(formulario.comision_porcentaje, 0)));
+
     const { data, error } = await supabase
         .from("doctores")
         .update({
@@ -142,6 +152,8 @@ export async function actualizarDoctorSupabase(
             correo: texto(formulario.correo),
             color: texto(formulario.color) || "#0d9488",
             observaciones: texto(formulario.observaciones),
+            numero_colegiado: texto(formulario.numero_colegiado),
+            comision_porcentaje: comision,
             estado: formulario.estado || "Activo",
         })
         .eq("id", id)

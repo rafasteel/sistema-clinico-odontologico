@@ -17,6 +17,7 @@ function filasCompatibles(item) {
         if (item.tabla === "tratamientos") return { abonado_historico: fila.abonado ?? 0, ...fila };
         if (item.tabla === "configuraciones_clinicas") return { logo_url: "", logo_path: "", ...fila };
         if (item.tabla === "usuarios_perfiles") return { notificaciones_revisadas: [], ...fila };
+        if (item.tabla === "doctores") return { numero_colegiado: "", comision_porcentaje: 0, ...fila };
         return fila;
     });
 }

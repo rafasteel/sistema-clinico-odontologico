@@ -14,6 +14,7 @@ import {
     CreditCard,
     Edit3,
     Filter,
+    MessageCircle,
     Plus,
     RefreshCcw,
     Search,
@@ -47,6 +48,7 @@ import {
     cambiarEstadoCitaSupabase,
     crearCitasSupabase,
     listarCitasSupabase,
+    marcarRecordatorioCitaSupabase,
     type CitaSupabase,
     type EstadoCitaSupabase,
 } from "@/lib/supabase/citas";
@@ -107,6 +109,9 @@ type Cita = {
     citaOrigenId?: string | null;
     repeticion?: number;
     totalRepeticiones?: number;
+    confirmacionToken?: string | null;
+    confirmadaEn?: string | null;
+    recordatorioEnviadoEn?: string | null;
 };
 
 type FormularioCita = {
@@ -291,6 +296,9 @@ function convertirCita(cita: CitaSupabase): Cita {
         creadaEn: cita.creado_en || "",
         actualizadoEn: cita.actualizado_en,
         citaOrigenId: cita.cita_origen_id,
+        confirmacionToken: cita.confirmacion_token,
+        confirmadaEn: cita.confirmada_en,
+        recordatorioEnviadoEn: cita.recordatorio_enviado_en,
     };
 }
 
@@ -606,6 +614,51 @@ export default function AgendaPage() {
             })
             .sort((a, b) => a.hora.localeCompare(b.hora));
     }, [citas, fechaSeleccionada, busqueda, estadoFiltro]);
+
+    async function enviarRecordatorioWhatsApp(cita: Cita) {
+        try {
+            const respuesta = await marcarRecordatorioCitaSupabase(cita.id);
+            const token = respuesta.confirmacion_token;
+            const enlace = `${window.location.origin}/confirmar-cita/${token}`;
+            const mensaje = `Hola ${cita.pacienteNombre}, te recordamos tu cita en ${configuracion.nombreClinica} el ${cita.fecha} a las ${horaCorta(cita.hora)} (${cita.servicioNombre} con ${cita.doctorNombre}). Confirmá tu asistencia aquí: ${enlace}`;
+
+            setCitas((actuales) =>
+                actuales.map((item) =>
+                    item.id === cita.id
+                        ? {
+                              ...item,
+                              confirmacionToken: token,
+                              recordatorioEnviadoEn: respuesta.recordatorio_enviado_en,
+                          }
+                        : item
+                )
+            );
+
+            const pacienteCita = pacientes.find((p) => p.id === cita.pacienteId);
+            const digitos = String(pacienteCita?.telefono || "").replace(/\D/g, "");
+
+            if (digitos.length >= 8) {
+                window.open(
+                    `https://wa.me/${digitos}?text=${encodeURIComponent(mensaje)}`,
+                    "_blank",
+                    "noopener,noreferrer"
+                );
+            } else if (navigator.clipboard) {
+                await navigator.clipboard.writeText(mensaje);
+                alert(
+                    "El paciente no tiene teléfono/WhatsApp registrado. Copiamos el mensaje con el enlace de confirmación al portapapeles."
+                );
+            } else {
+                alert(mensaje);
+            }
+        } catch (errorActual) {
+            alert(
+                errorActual instanceof Error
+                    ? errorActual.message
+                    : "No se pudo preparar el recordatorio de WhatsApp."
+            );
+        }
+    }
 
     const citasHoy = citas.filter((cita) => cita.fecha === fechaHoyLocal());
 
@@ -1144,6 +1197,18 @@ export default function AgendaPage() {
                                                                 {textoCitaRecurrente(cita)}
                                                             </span>
                                                         )}
+
+                                                        {cita.confirmadaEn && (
+                                                            <span className="rounded-full bg-emerald-50 px-2.5 py-1 text-[10px] font-bold text-emerald-700">
+                                                                Confirmada por paciente
+                                                            </span>
+                                                        )}
+
+                                                        {cita.recordatorioEnviadoEn && (
+                                                            <span className="rounded-full bg-teal-50 px-2.5 py-1 text-[10px] font-bold text-teal-700">
+                                                                Recordatorio enviado
+                                                            </span>
+                                                        )}
                                                     </div>
 
                                                     <div className="mt-2 grid gap-1 text-[12px] text-slate-500">
@@ -1182,6 +1247,20 @@ export default function AgendaPage() {
                                         )}
 
                                         <div className="mt-4 flex flex-wrap gap-2">
+                                            {(cita.estado === "Programada" ||
+                                                cita.estado === "Confirmada" ||
+                                                cita.estado === "Reagendada") && (
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => void enviarRecordatorioWhatsApp(cita)}
+                                                        className="flex items-center gap-1.5 rounded-xl bg-emerald-50 px-3 py-2 text-[11px] font-bold text-emerald-700 hover:bg-emerald-100"
+                                                        title="Enviar recordatorio con enlace de confirmación por WhatsApp"
+                                                    >
+                                                        <MessageCircle className="h-3.5 w-3.5" />
+                                                        WhatsApp
+                                                    </button>
+                                                )}
+
                                             {cita.estado === "Programada" && (
                                                 <button
                                                     onClick={() => cambiarEstadoCita(cita.id, "Confirmada")}

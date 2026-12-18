@@ -38,6 +38,7 @@ type Paciente = {
 type Receta = {
     id: string;
     pacienteId: string;
+    doctorId?: string;
     fecha: string;
     medicamento: string;
     indicaciones: string;
@@ -110,6 +111,7 @@ function convertirReceta(data: Registro): Receta {
     return {
         id: texto(data.id),
         pacienteId: texto(data.paciente_id || data.pacienteId),
+        doctorId: texto(data.doctor_id || data.doctorId),
         fecha: fechaSolo(data.fecha || data.creado_en || data.creadaEn),
         medicamento: texto(data.medicamento, "No registrado"),
         indicaciones: texto(data.indicaciones, "No registradas"),
@@ -202,6 +204,7 @@ export default function RecetaImprimiblePage() {
     );
     const [receta, setReceta] = useState<Receta | null>(null);
     const [paciente, setPaciente] = useState<Paciente | null>(null);
+    const [registroDoctor, setRegistroDoctor] = useState("");
     const [cargando, setCargando] = useState(true);
     const [error, setError] = useState("");
 
@@ -228,8 +231,32 @@ export default function RecetaImprimiblePage() {
                 ? await obtenerPacienteDirecto(recetaEncontrada.pacienteId)
                 : null;
 
+            let colegiado = "";
+            try {
+                const supabase = crearClienteSupabase();
+                if (recetaEncontrada.doctorId) {
+                    const { data: docData } = await supabase
+                        .from("doctores")
+                        .select("numero_colegiado")
+                        .eq("id", recetaEncontrada.doctorId)
+                        .maybeSingle();
+                    colegiado = texto(docData?.numero_colegiado);
+                } else if (recetaEncontrada.doctorNombre) {
+                    const { data: docData } = await supabase
+                        .from("doctores")
+                        .select("numero_colegiado")
+                        .ilike("nombre", recetaEncontrada.doctorNombre)
+                        .limit(1)
+                        .maybeSingle();
+                    colegiado = texto(docData?.numero_colegiado);
+                }
+            } catch {
+                colegiado = "";
+            }
+
             setReceta(recetaEncontrada);
             setPaciente(pacienteEncontrado);
+            setRegistroDoctor(colegiado);
         } catch (errorActual) {
             const mensaje =
                 errorActual instanceof Error
@@ -424,27 +451,37 @@ export default function RecetaImprimiblePage() {
             <section className="print-document mx-auto max-w-4xl rounded-2xl border border-slate-300 bg-white p-5 shadow-[0_18px_50px_rgba(15,23,42,0.10)]">
                 <header className="print-section border-b-2 border-slate-900 pb-3">
                     <div className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
-                        <div>
-                            <p className="text-[10px] font-black uppercase tracking-[0.18em] text-slate-500">
-                                {configuracion.nombreClinica}
-                            </p>
-
-                            <h1 className="print-title mt-1 text-2xl font-black uppercase tracking-tight text-slate-950">
-                                Receta odontológica
-                            </h1>
-
-                            <div className="print-small mt-1 max-w-2xl text-[11px] leading-4 text-slate-700">
-                                <p>
-                                    {configuracion.direccion || "Dirección no registrada"}
+                        <div className="flex items-start gap-3">
+                            {configuracion.logoUrl && (
+                                // eslint-disable-next-line @next/next/no-img-element
+                                <img
+                                    src={configuracion.logoUrl}
+                                    alt={configuracion.nombreClinica}
+                                    className="h-14 w-14 shrink-0 rounded-xl border border-slate-200 bg-white object-contain p-1"
+                                />
+                            )}
+                            <div>
+                                <p className="text-[10px] font-black uppercase tracking-[0.18em] text-slate-500">
+                                    {configuracion.nombreClinica}
                                 </p>
-                                <p>
-                                    Tel: {configuracion.telefono || "No registrado"} · WhatsApp:{" "}
-                                    {configuracion.whatsapp || "No registrado"} · RUC:{" "}
-                                    {configuracion.ruc || "No registrado"}
-                                </p>
-                                {configuracion.correo && (
-                                    <p>Correo: {configuracion.correo}</p>
-                                )}
+
+                                <h1 className="print-title mt-1 text-2xl font-black uppercase tracking-tight text-slate-950">
+                                    Receta odontológica
+                                </h1>
+
+                                <div className="print-small mt-1 max-w-2xl text-[11px] leading-4 text-slate-700">
+                                    <p>
+                                        {configuracion.direccion || "Dirección no registrada"}
+                                    </p>
+                                    <p>
+                                        Tel: {configuracion.telefono || "No registrado"} · WhatsApp:{" "}
+                                        {configuracion.whatsapp || "No registrado"} · RUC:{" "}
+                                        {configuracion.ruc || "No registrado"}
+                                    </p>
+                                    {configuracion.correo && (
+                                        <p>Correo: {configuracion.correo}</p>
+                                    )}
+                                </div>
                             </div>
                         </div>
 
@@ -623,6 +660,11 @@ export default function RecetaImprimiblePage() {
                             <p className="text-[10px] text-slate-500">
                                 {receta.doctorNombre || configuracion.nombreClinica}
                             </p>
+                            {registroDoctor && (
+                                <p className="text-[10px] font-bold text-slate-600">
+                                    Reg. Profesional: {registroDoctor}
+                                </p>
+                            )}
                         </div>
                     </div>
                 </section>

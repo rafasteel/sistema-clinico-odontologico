@@ -34,6 +34,7 @@ before(async () => {
     await db.exec(sql("../supabase/migrations/20261218204353_tercera_auditoria_fase_5_consolidar_logos_storage.sql"));
     await db.exec(sql("../supabase/migrations/20261218205239_tercera_auditoria_fase_3_fix_editar_clinica.sql"));
     await db.exec(sql("../supabase/migrations/20261218205435_tercera_auditoria_fase_3_cast_estado_suscripcion.sql"));
+    await db.exec(sql("../supabase/migrations/20261218210357_tercera_auditoria_fase_6_etapa2_clinica.sql"));
 });
 after(async () => { await db?.close(); });
 beforeEach(async () => {

@@ -16,11 +16,14 @@ export function usePerfilSistema() {
 }
 
 const RUTAS_PUBLICAS = new Set(["/", "/login", "/suspendido", "/recuperar-contrasena"]);
+function esRutaPublica(ruta: string) {
+    return RUTAS_PUBLICAS.has(ruta) || ruta.startsWith("/confirmar-cita/");
+}
 
 export default function AccesoSistema({ children }: { children: ReactNode }) {
     const ruta = usePathname();
     const router = useRouter();
-    const publica = RUTAS_PUBLICAS.has(ruta);
+    const publica = esRutaPublica(ruta);
     const [acceso, setAcceso] = useState<{
         perfil: PerfilUsuarioSupabase | null;
         error: string;

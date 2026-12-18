@@ -210,6 +210,8 @@ export default function ReciboPage() {
         useState<CuentaPorCobrar | null>(null);
     const [cargando, setCargando] = useState(true);
     const [error, setError] = useState("");
+    const [formatoImpresion, setFormatoImpresion] = useState<"carta" | "80mm" | "58mm">("carta");
+    const esTicketTermico = formatoImpresion !== "carta";
 
     async function cargarDatos() {
         setCargando(true);
@@ -344,8 +346,8 @@ export default function ReciboPage() {
             <style>{`
                 @media print {
                     @page {
-                        size: letter;
-                        margin: 6mm;
+                        size: ${formatoImpresion === "58mm" ? "58mm auto" : formatoImpresion === "80mm" ? "80mm auto" : "letter"};
+                        margin: ${esTicketTermico ? "2mm" : "6mm"};
                     }
 
                     * {
@@ -357,6 +359,7 @@ export default function ReciboPage() {
                     body {
                         background: white !important;
                         color: #111827 !important;
+                        ${esTicketTermico ? "font-size: 10px !important;" : ""}
                     }
 
                     .no-print {
@@ -364,13 +367,15 @@ export default function ReciboPage() {
                     }
 
                     .print-document {
-                        width: 100% !important;
+                        width: ${formatoImpresion === "58mm" ? "54mm" : formatoImpresion === "80mm" ? "76mm" : "100%"} !important;
                         max-width: none !important;
                         border: 0 !important;
                         border-radius: 0 !important;
                         box-shadow: none !important;
                         padding: 0 !important;
                     }
+
+                    ${esTicketTermico ? ".ticket-stack { display: flex !important; flex-direction: column !important; gap: 4px !important; } .ticket-hide { display: none !important; }" : ""}
 
                     .print-section {
                         break-inside: avoid;
@@ -424,7 +429,30 @@ export default function ReciboPage() {
                     Volver a Caja
                 </Link>
 
-                <div className="flex flex-wrap gap-2">
+                <div className="flex flex-wrap items-center gap-2">
+                    <div className="flex items-center rounded-xl bg-white p-1 shadow-sm">
+                        {(
+                            [
+                                ["carta", "Carta"],
+                                ["80mm", "Ticket 80 mm"],
+                                ["58mm", "Ticket 58 mm"],
+                            ] as const
+                        ).map(([valor, etiqueta]) => (
+                            <button
+                                key={valor}
+                                type="button"
+                                onClick={() => setFormatoImpresion(valor)}
+                                className={`rounded-lg px-3 py-2 text-[11px] font-bold transition ${
+                                    formatoImpresion === valor
+                                        ? "bg-teal-600 text-white"
+                                        : "text-slate-600 hover:bg-slate-100"
+                                }`}
+                            >
+                                {etiqueta}
+                            </button>
+                        ))}
+                    </div>
+
                     <span className="rounded-xl bg-white px-4 py-3 text-[12px] font-black text-slate-700 shadow-sm">
                         {textoEstado(venta.estado)}
                     </span>
@@ -435,12 +463,20 @@ export default function ReciboPage() {
                         className="flex items-center gap-2 rounded-xl bg-slate-900 px-4 py-3 text-[12px] font-bold text-white hover:bg-slate-800"
                     >
                         <Printer className="h-4 w-4" />
-                        Imprimir / Guardar PDF
+                        {esTicketTermico ? `Imprimir ticket (${formatoImpresion})` : "Imprimir / Guardar PDF"}
                     </button>
                 </div>
             </section>
 
-            <section className="print-document mx-auto max-w-4xl rounded-2xl border border-slate-300 bg-white p-5 shadow-[0_18px_50px_rgba(15,23,42,0.10)]">
+            <section
+                className={`print-document mx-auto rounded-2xl border border-slate-300 bg-white shadow-[0_18px_50px_rgba(15,23,42,0.10)] ${
+                    formatoImpresion === "58mm"
+                        ? "max-w-[260px] p-3 text-[11px]"
+                        : formatoImpresion === "80mm"
+                          ? "max-w-[340px] p-4 text-[12px]"
+                          : "max-w-4xl p-5"
+                }`}
+            >
                 <header className="print-section border-b-2 border-slate-900 pb-3">
                     <div className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
                         <div className="flex items-start gap-3">

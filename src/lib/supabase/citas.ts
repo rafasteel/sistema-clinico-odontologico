@@ -132,6 +132,26 @@ export async function reagendarCitaSupabase(id: string, fecha: string, hora: str
 export async function cancelarCitaSupabase(id: string, observaciones?: string) {
     return actualizarCitaSupabase(id, { estado: "Cancelada", observaciones });
 }
+export async function marcarRecordatorioCitaSupabase(id: string): Promise<{
+    ok: boolean;
+    id: string;
+    confirmacion_token: string;
+    recordatorio_enviado_en: string;
+}> {
+    const { data, error } = await crearClienteSupabase().rpc("marcar_recordatorio_cita", {
+        p_cita_id: id,
+    });
+    if (error) throw new Error(error.message);
+    if (!data?.confirmacion_token) {
+        throw new Error("No se pudo generar el enlace de confirmación de la cita.");
+    }
+    return data as {
+        ok: boolean;
+        id: string;
+        confirmacion_token: string;
+        recordatorio_enviado_en: string;
+    };
+}
 export type CitaCobroSupabase = Pick<CitaSupabase, "id" | "paciente_id" | "doctor_id" | "servicio_id" | "paciente_nombre" | "doctor_nombre" | "servicio_nombre" | "costo" | "fecha" | "hora" | "estado" | "recurrencia" | "creado_en" | "tratamiento_id">;
 export async function listarCitasCobroSupabase(): Promise<CitaCobroSupabase[]> {
     const { data, error } = await crearClienteSupabase().rpc("listar_citas_cobro");

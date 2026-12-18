@@ -49,6 +49,8 @@ type Doctor = {
     telefono: string;
     correo: string;
     horario: string;
+    numeroColegiado: string;
+    comisionPorcentaje: number;
     estado: EstadoRegistroClinico;
 };
 
@@ -68,6 +70,8 @@ type FormularioDoctor = {
     telefono: string;
     correo: string;
     horario: string;
+    numeroColegiado: string;
+    comisionPorcentaje: string;
 };
 
 type FormularioServicio = {
@@ -89,6 +93,8 @@ const formularioDoctorVacio: FormularioDoctor = {
     telefono: "",
     correo: "",
     horario: "",
+    numeroColegiado: "",
+    comisionPorcentaje: "0",
 };
 
 const formularioServicioVacio: FormularioServicio = {
@@ -158,6 +164,8 @@ function convertirDoctor(doctor: DoctorSupabase): Doctor {
         telefono: doctor.telefono || "",
         correo: doctor.correo || "",
         horario: doctor.observaciones || "",
+        numeroColegiado: doctor.numero_colegiado || "",
+        comisionPorcentaje: Number(doctor.comision_porcentaje || 0),
         estado: doctor.estado || "Activo",
     };
 }
@@ -319,6 +327,13 @@ export default function DoctoresServiciosPage() {
                 doctores.find((doctor) => doctor.id === doctorEditandoId)?.estado ||
                 "Activo";
 
+            const comision = numero(formularioDoctor.comisionPorcentaje);
+            if (comision < 0 || comision > 100) {
+                alert("La comisión del doctor debe estar entre 0% y 100%.");
+                setGuardando(false);
+                return;
+            }
+
             if (doctorEditandoId) {
                 await actualizarDoctorSupabase(doctorEditandoId, {
                     nombre: formularioDoctor.nombre.trim(),
@@ -327,6 +342,8 @@ export default function DoctoresServiciosPage() {
                     correo: formularioDoctor.correo.trim(),
                     color: "#0d9488",
                     observaciones: formularioDoctor.horario.trim(),
+                    numero_colegiado: formularioDoctor.numeroColegiado.trim(),
+                    comision_porcentaje: comision,
                     estado: estadoActual,
                 });
 
@@ -343,6 +360,8 @@ export default function DoctoresServiciosPage() {
                 correo: formularioDoctor.correo.trim(),
                 color: "#0d9488",
                 observaciones: formularioDoctor.horario.trim(),
+                numero_colegiado: formularioDoctor.numeroColegiado.trim(),
+                comision_porcentaje: comision,
                 estado: "Activo",
             });
 
@@ -451,6 +470,8 @@ export default function DoctoresServiciosPage() {
             telefono: doctor.telefono,
             correo: doctor.correo,
             horario: doctor.horario,
+            numeroColegiado: doctor.numeroColegiado,
+            comisionPorcentaje: String(doctor.comisionPorcentaje || 0),
         });
         setModalActivo("doctor");
     }
@@ -901,6 +922,17 @@ export default function DoctoresServiciosPage() {
                                             <BriefcaseMedical className="h-4 w-4" />
                                             {doctor.especialidad || "Sin especialidad"}
                                         </p>
+
+                                        <div className="mt-2 flex flex-wrap gap-2">
+                                            {doctor.numeroColegiado && (
+                                                <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-[10px] font-bold text-slate-600">
+                                                    Reg. Prof.: {doctor.numeroColegiado}
+                                                </span>
+                                            )}
+                                            <span className="rounded-full bg-teal-50 px-2.5 py-0.5 text-[10px] font-bold text-teal-700">
+                                                Comisión: {doctor.comisionPorcentaje}%
+                                            </span>
+                                        </div>
                                     </div>
                                 </div>
 
@@ -1213,6 +1245,46 @@ export default function DoctoresServiciosPage() {
                                             )
                                         }
                                         placeholder="doctor@clinica.com"
+                                        className="w-full rounded-2xl border border-slate-200 bg-white px-4 py-3 text-[13px] font-medium outline-none focus:border-teal-400 focus:ring-4 focus:ring-teal-100"
+                                    />
+                                </div>
+                            </div>
+
+                            <div className="mt-4 grid gap-4 md:grid-cols-2">
+                                <div>
+                                    <label className="mb-2 block text-xs font-bold text-slate-600">
+                                        Registro profesional (MINSA / Colegiado)
+                                    </label>
+                                    <input
+                                        value={formularioDoctor.numeroColegiado}
+                                        onChange={(event) =>
+                                            actualizarDoctor(
+                                                "numeroColegiado",
+                                                event.target.value
+                                            )
+                                        }
+                                        placeholder="Ej: MINSA-12345 / Col. 4567"
+                                        className="w-full rounded-2xl border border-slate-200 bg-white px-4 py-3 text-[13px] font-medium outline-none focus:border-teal-400 focus:ring-4 focus:ring-teal-100"
+                                    />
+                                </div>
+
+                                <div>
+                                    <label className="mb-2 block text-xs font-bold text-slate-600">
+                                        Comisión profesional (%)
+                                    </label>
+                                    <input
+                                        type="number"
+                                        min="0"
+                                        max="100"
+                                        step="0.5"
+                                        value={formularioDoctor.comisionPorcentaje}
+                                        onChange={(event) =>
+                                            actualizarDoctor(
+                                                "comisionPorcentaje",
+                                                event.target.value
+                                            )
+                                        }
+                                        placeholder="Ej: 35"
                                         className="w-full rounded-2xl border border-slate-200 bg-white px-4 py-3 text-[13px] font-medium outline-none focus:border-teal-400 focus:ring-4 focus:ring-teal-100"
                                     />
                                 </div>

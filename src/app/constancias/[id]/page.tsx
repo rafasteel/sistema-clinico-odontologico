@@ -280,6 +280,7 @@ export default function ConstanciaAtencionPage() {
     const [fechaAtencion, setFechaAtencion] = useState(fechaHoyLocal());
     const [horaAtencion, setHoraAtencion] = useState(horaActualLocal());
     const [doctor, setDoctor] = useState("");
+    const [registroDoctor, setRegistroDoctor] = useState("");
     const [servicio, setServicio] = useState("Consulta odontológica");
     const [motivo, setMotivo] = useState(
         "El paciente fue atendido en esta clínica odontológica."
@@ -312,10 +313,12 @@ export default function ConstanciaAtencionPage() {
 
             setPaciente(pacienteEncontrado);
 
+            let nombreDoctorResuelto = "";
             if (ultimaCita) {
                 setFechaAtencion(ultimaCita.fecha || fechaHoyLocal());
                 setHoraAtencion(ultimaCita.hora || horaActualLocal());
-                setDoctor(ultimaCita.doctorNombre || "");
+                nombreDoctorResuelto = ultimaCita.doctorNombre || "";
+                setDoctor(nombreDoctorResuelto);
                 setServicio(ultimaCita.servicioNombre || "Consulta odontológica");
                 setMotivo(
                     `El paciente fue atendido por ${ultimaCita.servicioNombre || "consulta odontológica"
@@ -326,7 +329,8 @@ export default function ConstanciaAtencionPage() {
             if (ultimaNota) {
                 setFechaAtencion(ultimaNota.fecha || fechaHoyLocal());
                 setHoraAtencion(ultimaNota.hora || horaActualLocal());
-                setDoctor(ultimaNota.doctor || ultimaCita?.doctorNombre || "");
+                nombreDoctorResuelto = ultimaNota.doctor || ultimaCita?.doctorNombre || "";
+                setDoctor(nombreDoctorResuelto);
                 setServicio(
                     ultimaNota.servicio ||
                     ultimaCita?.servicioNombre ||
@@ -338,6 +342,21 @@ export default function ConstanciaAtencionPage() {
                     "El paciente fue atendido en esta clínica odontológica."
                 );
                 setObservaciones(ultimaNota.observaciones || "");
+            }
+
+            if (nombreDoctorResuelto) {
+                try {
+                    const supabase = crearClienteSupabase();
+                    const { data: docData } = await supabase
+                        .from("doctores")
+                        .select("numero_colegiado")
+                        .ilike("nombre", nombreDoctorResuelto)
+                        .limit(1)
+                        .maybeSingle();
+                    setRegistroDoctor(texto(docData?.numero_colegiado));
+                } catch {
+                    setRegistroDoctor("");
+                }
             }
         } catch (errorActual) {
             const mensaje =
@@ -619,27 +638,37 @@ export default function ConstanciaAtencionPage() {
             <section className="print-document mx-auto max-w-4xl rounded-2xl border border-slate-300 bg-white p-5 shadow-[0_18px_50px_rgba(15,23,42,0.10)]">
                 <header className="print-section border-b-2 border-slate-900 pb-3">
                     <div className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
-                        <div>
-                            <p className="text-[10px] font-black uppercase tracking-[0.18em] text-slate-500">
-                                {configuracion.nombreClinica}
-                            </p>
-
-                            <h1 className="print-title mt-1 text-2xl font-black uppercase tracking-tight text-slate-950">
-                                Constancia de atención
-                            </h1>
-
-                            <div className="print-small mt-1 max-w-2xl text-[11px] leading-4 text-slate-700">
-                                <p>
-                                    {configuracion.direccion || "Dirección no registrada"}
+                        <div className="flex items-start gap-3">
+                            {configuracion.logoUrl && (
+                                // eslint-disable-next-line @next/next/no-img-element
+                                <img
+                                    src={configuracion.logoUrl}
+                                    alt={configuracion.nombreClinica}
+                                    className="h-14 w-14 shrink-0 rounded-xl border border-slate-200 bg-white object-contain p-1"
+                                />
+                            )}
+                            <div>
+                                <p className="text-[10px] font-black uppercase tracking-[0.18em] text-slate-500">
+                                    {configuracion.nombreClinica}
                                 </p>
-                                <p>
-                                    Tel: {configuracion.telefono || "No registrado"} · WhatsApp:{" "}
-                                    {configuracion.whatsapp || "No registrado"} · RUC:{" "}
-                                    {configuracion.ruc || "No registrado"}
-                                </p>
-                                {configuracion.correo && (
-                                    <p>Correo: {configuracion.correo}</p>
-                                )}
+
+                                <h1 className="print-title mt-1 text-2xl font-black uppercase tracking-tight text-slate-950">
+                                    Constancia de atención
+                                </h1>
+
+                                <div className="print-small mt-1 max-w-2xl text-[11px] leading-4 text-slate-700">
+                                    <p>
+                                        {configuracion.direccion || "Dirección no registrada"}
+                                    </p>
+                                    <p>
+                                        Tel: {configuracion.telefono || "No registrado"} · WhatsApp:{" "}
+                                        {configuracion.whatsapp || "No registrado"} · RUC:{" "}
+                                        {configuracion.ruc || "No registrado"}
+                                    </p>
+                                    {configuracion.correo && (
+                                        <p>Correo: {configuracion.correo}</p>
+                                    )}
+                                </div>
                             </div>
                         </div>
 
@@ -817,6 +846,11 @@ export default function ConstanciaAtencionPage() {
                             <p className="text-[10px] text-slate-500">
                                 {doctor || configuracion.nombreClinica}
                             </p>
+                            {registroDoctor && (
+                                <p className="text-[10px] font-bold text-slate-600">
+                                    Reg. Profesional: {registroDoctor}
+                                </p>
+                            )}
                         </div>
                     </div>
 
