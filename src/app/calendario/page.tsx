@@ -5,10 +5,11 @@ import Link from "next/link";
 import { useMemo, useState } from "react";
 import {
     Activity,
+    Armchair,
     ArrowLeft,
     ArrowRight,
+    Ban,
     CalendarDays,
-    CheckCircle2,
     Clock3,
     Plus,
     RefreshCcw,
@@ -27,6 +28,12 @@ import {
     type CitaSupabase,
     type EstadoCitaSupabase,
 } from "@/lib/supabase/citas";
+import {
+    listarBloqueosAgendaSupabase,
+    listarSillonesClinicaSupabase,
+    type BloqueoAgendaSupabase,
+    type SillonClinicaSupabase,
+} from "@/lib/supabase/sillonesBloqueos";
 
 type Cita = {
     id: string;
@@ -44,6 +51,7 @@ type Cita = {
     estado: EstadoCitaSupabase;
     observaciones: string;
     creadaEn: string;
+    sillonId?: string | null;
 };
 
 const horasAgenda = Array.from({ length: 13 }, (_, index) => index + 7);
@@ -187,6 +195,7 @@ function convertirCita(cita: CitaSupabase): Cita {
         estado: cita.estado || "Programada",
         observaciones: cita.observaciones || "",
         creadaEn: cita.creado_en || "",
+        sillonId: cita.sillon_id || null,
     };
 }
 
@@ -195,6 +204,8 @@ export default function CalendarioPage() {
         CONFIGURACION_PREDETERMINADA
     );
     const [citas, setCitas] = useState<Cita[]>([]);
+    const [sillones, setSillones] = useState<SillonClinicaSupabase[]>([]);
+    const [bloqueos, setBloqueos] = useState<BloqueoAgendaSupabase[]>([]);
     const [fechaSeleccionada, setFechaSeleccionada] = useState(fechaHoyLocal());
     const [busqueda, setBusqueda] = useState("");
     const [cargando, setCargando] = useState(true);
@@ -211,9 +222,15 @@ export default function CalendarioPage() {
                 setConfiguracion(obtenerConfiguracionClinica());
             }
 
-            const citasSupabase = await listarCitasSupabase();
+            const [citasSupabase, sillonesSupabase, bloqueosSupabase] = await Promise.all([
+                listarCitasSupabase(),
+                listarSillonesClinicaSupabase().catch(() => []),
+                listarBloqueosAgendaSupabase().catch(() => []),
+            ]);
 
             setCitas(citasSupabase.map(convertirCita));
+            setSillones(sillonesSupabase);
+            setBloqueos(bloqueosSupabase);
         } catch (errorActual) {
             const mensaje =
                 errorActual instanceof Error
@@ -229,6 +246,15 @@ export default function CalendarioPage() {
     useCargaInicial(cargarDatos);
 
     const hoy = fechaHoyLocal();
+    const mapaSillones = useMemo(() => {
+        const mapa = new Map<string, SillonClinicaSupabase>();
+        sillones.forEach((s) => mapa.set(s.id, s));
+        return mapa;
+    }, [sillones]);
+    const bloqueosDiaSeleccionado = useMemo(
+        () => bloqueos.filter((b) => b.fecha === fechaSeleccionada && b.estado === "Activo"),
+        [bloqueos, fechaSeleccionada]
+    );
 
     const semanaInicio = useMemo(
         () => inicioSemana(fechaSeleccionada),
@@ -370,7 +396,7 @@ export default function CalendarioPage() {
                             />
 
                             <Link
-                                href="/agenda"
+                                href={`/agenda?fecha=${encodeURIComponent(fechaSeleccionada)}`}
                                 className="flex items-center justify-center gap-2 rounded-xl bg-teal-600 px-4 py-2.5 text-[12px] font-bold text-white hover:bg-teal-700"
                             >
                                 <Plus className="h-4 w-4" />
@@ -488,7 +514,7 @@ export default function CalendarioPage() {
                                                     {citasHora.slice(0, 3).map((cita) => (
                                                         <Link
                                                             key={cita.id}
-                                                            href="/agenda"
+                                                            href={`/agenda?fecha=${encodeURIComponent(cita.fecha)}`}
                                                             className={`block rounded-xl border px-2.5 py-2 shadow-sm ${colorEstadoCita(
                                                                 cita.estado
                                                             )}`}
@@ -539,7 +565,7 @@ export default function CalendarioPage() {
                                 {citasDiaSeleccionado.map((cita) => (
                                     <Link
                                         key={cita.id}
-                                        href="/agenda"
+                                        href={`/agenda?fecha=${encodeURIComponent(cita.fecha)}`}
                                         className="block rounded-2xl border border-slate-100 bg-white p-4 shadow-sm hover:border-teal-100 hover:bg-teal-50/20"
                                     >
                                         <div className="flex items-start justify-between gap-3">
@@ -556,6 +582,13 @@ export default function CalendarioPage() {
                                                     >
                                                         {cita.estado}
                                                     </span>
+
+                                                    {cita.sillonId && mapaSillones.get(cita.sillonId) && (
+                                                        <span className="inline-flex items-center gap-1 rounded-full bg-slate-900 px-2 py-0.5 text-[10px] font-bold text-white">
+                                                            <Armchair className="h-3 w-3" />
+                                                            {mapaSillones.get(cita.sillonId)?.nombre}
+                                                        </span>
+                                                    )}
                                                 </div>
 
                                                 <h4 className="mt-3 text-sm font-black text-slate-800">
@@ -593,7 +626,7 @@ export default function CalendarioPage() {
                                         </p>
 
                                         <Link
-                                            href="/agenda"
+                                            href={`/agenda?fecha=${encodeURIComponent(fechaSeleccionada)}`}
                                             className="mt-5 inline-flex items-center gap-2 rounded-xl bg-slate-900 px-4 py-2.5 text-[12px] font-black text-white hover:bg-slate-800"
                                         >
                                             <Plus className="h-4 w-4" />
@@ -604,22 +637,23 @@ export default function CalendarioPage() {
                             </div>
                         </div>
 
-                        <div className="border-t border-slate-100 bg-white p-4">
-                            <div className="rounded-2xl border border-blue-100 bg-blue-50 p-4">
-                                <div className="flex items-start gap-3">
-                                    <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-blue-700" />
-                                    <div>
-                                        <h4 className="text-sm font-black text-blue-800">
-                                            Calendario conectado
-                                        </h4>
-                                        <p className="mt-1 text-xs leading-5 text-blue-700">
-                                            Visualizá las citas programadas por día o mes y
-                                            se actualiza con el botón Recargar.
-                                        </p>
+                        {bloqueosDiaSeleccionado.length > 0 && (
+                            <div className="border-t border-slate-100 bg-white p-4">
+                                <div className="rounded-2xl border border-amber-200 bg-amber-50 p-4">
+                                    <p className="flex items-center gap-1.5 text-xs font-extrabold text-amber-800">
+                                        <Ban className="h-4 w-4" />
+                                        Bloqueos activos ({bloqueosDiaSeleccionado.length})
+                                    </p>
+                                    <div className="mt-2 space-y-1.5">
+                                        {bloqueosDiaSeleccionado.map((b) => (
+                                            <p key={b.id} className="text-[11px] font-semibold text-amber-900">
+                                                {horaCorta(b.hora_inicio)} – {horaCorta(b.hora_fin)} · {b.motivo}
+                                            </p>
+                                        ))}
                                     </div>
                                 </div>
                             </div>
-                        </div>
+                        )}
                     </aside>
                 </div>
             </section>

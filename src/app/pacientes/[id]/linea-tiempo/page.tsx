@@ -16,6 +16,8 @@ import {
     CreditCard,
     FileText,
     Filter,
+    FlaskConical,
+    HeartPulse,
     Paperclip,
     Pill,
     ReceiptText,
@@ -70,6 +72,14 @@ import {
     listarOrdenesEstudioPacienteSupabase,
     type OrdenEstudioSupabase,
 } from "@/lib/supabase/ordenesEstudio";
+import {
+    listarOrdenesLaboratorioPacienteSupabase,
+    type OrdenLaboratorioSupabase,
+} from "@/lib/supabase/laboratorio";
+import {
+    listarPeriodontogramasPacienteSupabase,
+    type PeriodontogramaSupabase,
+} from "@/lib/supabase/periodontograma";
 
 type Paciente = {
     id: string;
@@ -248,7 +258,9 @@ type TipoEvento =
     | "Presupuesto"
     | "Documento"
     | "Orden de estudio"
-    | "Odontograma";
+    | "Odontograma"
+    | "Periodontograma"
+    | "Laboratorio";
 
 type EventoLineaTiempo = {
     id: string;
@@ -276,6 +288,8 @@ const tiposEvento: ("Todos" | TipoEvento)[] = [
     "Documento",
     "Orden de estudio",
     "Odontograma",
+    "Periodontograma",
+    "Laboratorio",
 ];
 
 const carasLabels: Record<CaraDental, string> = {
@@ -356,6 +370,8 @@ function colorTipoEvento(tipo: TipoEvento) {
     if (tipo === "Presupuesto") return "bg-indigo-50 text-indigo-700";
     if (tipo === "Orden de estudio") return "bg-sky-50 text-sky-700";
     if (tipo === "Odontograma") return "bg-orange-50 text-orange-700";
+    if (tipo === "Periodontograma") return "bg-rose-50 text-rose-700";
+    if (tipo === "Laboratorio") return "bg-violet-50 text-violet-700";
 
     return "bg-slate-100 text-slate-700";
 }
@@ -371,6 +387,8 @@ function iconoEvento(tipo: TipoEvento) {
     if (tipo === "Presupuesto") return <FileText className="h-5 w-5" />;
     if (tipo === "Orden de estudio") return <FileText className="h-5 w-5" />;
     if (tipo === "Odontograma") return <Stethoscope className="h-5 w-5" />;
+    if (tipo === "Periodontograma") return <HeartPulse className="h-5 w-5" />;
+    if (tipo === "Laboratorio") return <FlaskConical className="h-5 w-5" />;
 
     return <Paperclip className="h-5 w-5" />;
 }
@@ -605,6 +623,8 @@ export default function LineaTiempoPacientePage() {
     const [documentos, setDocumentos] = useState<DocumentoPaciente[]>([]);
     const [ordenesEstudio, setOrdenesEstudio] = useState<OrdenEstudio[]>([]);
     const [historialOdontograma, setHistorialOdontograma] = useState<HistorialOdontograma[]>([]);
+    const [periodontogramas, setPeriodontogramas] = useState<PeriodontogramaSupabase[]>([]);
+    const [ordenesLaboratorio, setOrdenesLaboratorio] = useState<OrdenLaboratorioSupabase[]>([]);
 
     const [busqueda, setBusqueda] = useState("");
     const [tipoFiltro, setTipoFiltro] = useState<"Todos" | TipoEvento>("Todos");
@@ -622,13 +642,24 @@ export default function LineaTiempoPacientePage() {
                 setConfiguracion(obtenerConfiguracionClinica());
             }
 
-            const [pacienteSupabase, listas, presupuestosSupabase, documentosSupabase, ordenesEstudioSupabase, odontogramaSupabase] = await Promise.all([
+            const [
+                pacienteSupabase,
+                listas,
+                presupuestosSupabase,
+                documentosSupabase,
+                ordenesEstudioSupabase,
+                odontogramaSupabase,
+                periodontogramasSupabase,
+                ordenesLabSupabase,
+            ] = await Promise.all([
                 obtenerPacienteSupabase(pacienteId),
                 cargarListasOperativas(["citas","notas_clinicas","tratamientos","recetas","ventas","cuentas_cobrar","abonos_cuentas_cobrar"], { paciente_id: pacienteId }),
                 listarPresupuestosPacienteSupabase(pacienteId),
                 listarDocumentosPacienteSupabase(pacienteId),
                 listarOrdenesEstudioPacienteSupabase(pacienteId),
                 obtenerOdontogramaSupabase(pacienteId),
+                listarPeriodontogramasPacienteSupabase(pacienteId).catch(() => []),
+                listarOrdenesLaboratorioPacienteSupabase(pacienteId).catch(() => []),
             ]);
             const { citas: citasSupabase, notas_clinicas: notasSupabase, tratamientos: tratamientosSupabase, recetas: recetasSupabase, ventas: ventasSupabase, cuentas_cobrar: cuentasSupabase, abonos_cuentas_cobrar: abonosSupabase } = listas;
 
@@ -644,6 +675,8 @@ export default function LineaTiempoPacientePage() {
             setDocumentos(documentosSupabase.map(convertirDocumento));
             setOrdenesEstudio(ordenesEstudioSupabase.map(convertirOrdenEstudio));
             setHistorialOdontograma(obtenerHistorialOdontograma(odontogramaSupabase));
+            setPeriodontogramas(periodontogramasSupabase);
+            setOrdenesLaboratorio(ordenesLabSupabase);
         } catch (errorActual) {
             const mensaje =
                 errorActual instanceof Error
@@ -671,7 +704,7 @@ export default function LineaTiempoPacientePage() {
             estado: cita.estado,
             responsable: cita.doctorNombre || "Doctor no especificado",
             monto: cita.costo || 0,
-            href: "/agenda",
+            href: cita.fecha ? `/agenda?fecha=${encodeURIComponent(cita.fecha)}` : "/agenda",
         }));
 
         const eventosNotas: EventoLineaTiempo[] = notas.map((nota) => ({
@@ -831,6 +864,35 @@ export default function LineaTiempoPacientePage() {
             })
         );
 
+        const eventosPeriodontograma: EventoLineaTiempo[] = periodontogramas.map(
+            (perio) => ({
+                id: `PERIO-${perio.id}`,
+                tipo: "Periodontograma",
+                fecha: perio.fecha,
+                hora: "00:00",
+                titulo: "Evaluación periodontal",
+                detalle: `Sondaje prom. ${perio.resumen?.profundidadPromedioMm ?? 0} mm · Sangrado ${perio.resumen?.porcentajeSangrado ?? 0}% · Bolsas ≥6mm: ${perio.resumen?.sitiosBolsas6Mas ?? 0}${perio.observaciones ? ` · ${perio.observaciones}` : ""}`,
+                estado: (perio.resumen?.sitiosBolsas6Mas ?? 0) > 0 ? "Alerta periodontal" : "Registrado",
+                responsable: perio.doctor_nombre || "Doctor no especificado",
+                href: `/pacientes/${pacienteId}/periodontograma`,
+            })
+        );
+
+        const eventosLaboratorio: EventoLineaTiempo[] = ordenesLaboratorio.map(
+            (orden) => ({
+                id: `LAB-${orden.id}`,
+                tipo: "Laboratorio",
+                fecha: orden.fecha_envio || String(orden.creado_en || "").slice(0, 10),
+                hora: "00:00",
+                titulo: `${orden.tipo_trabajo}${orden.pieza_dental ? ` (Pieza ${orden.pieza_dental})` : ""}`,
+                detalle: `Lab: ${orden.laboratorio_nombre}${orden.color_tono ? ` · Tono ${orden.color_tono}` : ""}${orden.fecha_entrega_estimada ? ` · Entrega est.: ${fechaLegible(orden.fecha_entrega_estimada)}` : ""}`,
+                estado: orden.estado,
+                responsable: orden.doctor_nombre || orden.laboratorio_nombre || "Laboratorio dental",
+                monto: numero(orden.costo),
+                href: "/laboratorio",
+            })
+        );
+
         return [
             ...eventosCitas,
             ...eventosNotas,
@@ -843,6 +905,8 @@ export default function LineaTiempoPacientePage() {
             ...eventosDocumentos,
             ...eventosOrdenesEstudio,
             ...eventosOdontograma,
+            ...eventosPeriodontograma,
+            ...eventosLaboratorio,
         ].sort((a, b) =>
             `${b.fecha} ${b.hora}`.localeCompare(`${a.fecha} ${a.hora}`)
         );
@@ -858,6 +922,8 @@ export default function LineaTiempoPacientePage() {
         documentos,
         ordenesEstudio,
         historialOdontograma,
+        periodontogramas,
+        ordenesLaboratorio,
         pacienteId,
         configuracion.simboloMoneda,
     ]);
@@ -897,7 +963,9 @@ export default function LineaTiempoPacientePage() {
             evento.tipo === "Tratamiento" ||
             evento.tipo === "Receta" ||
             evento.tipo === "Orden de estudio" ||
-            evento.tipo === "Odontograma"
+            evento.tipo === "Odontograma" ||
+            evento.tipo === "Periodontograma" ||
+            evento.tipo === "Laboratorio"
     ).length;
 
     if (!paciente && !cargando) {

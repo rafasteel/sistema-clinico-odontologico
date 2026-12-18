@@ -1604,64 +1604,120 @@ export default function DoctoresServiciosPage() {
                             </button>
                         </form>
 
-                        <div className="mt-4 space-y-2">
-                            {insumosServicios
-                                .filter((item) => item.servicio_id === servicioInsumosActivo.id)
-                                .map((item) => {
-                                    const prod = productosInventario.find(
-                                        (p) => p.id === item.producto_id
-                                    );
-                                    return (
-                                        <div
-                                            key={item.id}
-                                            className="flex items-center justify-between rounded-2xl border border-slate-100 bg-slate-50 px-4 py-3 text-xs"
-                                        >
-                                            <div>
-                                                <p className="font-black text-slate-800">
-                                                    {prod?.nombre || "Producto de inventario"}
-                                                </p>
-                                                <p className="text-[11px] font-semibold text-slate-500">
-                                                    Descuento por cita: <strong>{item.cantidad}</strong>{" "}
-                                                    {prod?.unidad || "unidad(es)"}
-                                                    {prod ? ` · Stock actual: ${prod.stock}` : ""}
-                                                </p>
-                                            </div>
-                                            <button
-                                                type="button"
-                                                disabled={guardando}
-                                                onClick={async () => {
-                                                    setGuardando(true);
-                                                    try {
-                                                        await eliminarServicioInsumoSupabase(item.id);
-                                                        setInsumosServicios(
-                                                            await listarServicioInsumosSupabase()
-                                                        );
-                                                    } catch (err) {
-                                                        alert(
-                                                            err instanceof Error
-                                                                ? err.message
-                                                                : "No se pudo quitar el insumo."
-                                                        );
-                                                    } finally {
-                                                        setGuardando(false);
-                                                    }
-                                                }}
-                                                className="rounded-xl bg-rose-50 px-3 py-1.5 text-[11px] font-bold text-rose-700 hover:bg-rose-100"
-                                            >
-                                                Quitar
-                                            </button>
-                                        </div>
-                                    );
-                                })}
-
-                            {insumosServicios.filter(
+                        {(() => {
+                            const insumosDelServicio = insumosServicios.filter(
                                 (item) => item.servicio_id === servicioInsumosActivo.id
-                            ).length === 0 && (
-                                <p className="rounded-2xl border border-dashed border-slate-200 py-6 text-center text-xs font-semibold text-slate-400">
-                                    Este servicio no tiene insumos vinculados todavía.
-                                </p>
-                            )}
-                        </div>
+                            );
+                            const costoInsumos = insumosDelServicio.reduce((acc, item) => {
+                                const prod = productosInventario.find(
+                                    (p) => p.id === item.producto_id
+                                );
+                                return acc + Number(item.cantidad || 0) * Number(prod?.costo_compra || 0);
+                            }, 0);
+                            const margenEstimado = servicioInsumosActivo.precio - costoInsumos;
+                            const porcentajeMargen =
+                                servicioInsumosActivo.precio > 0
+                                    ? Math.round((margenEstimado / servicioInsumosActivo.precio) * 100)
+                                    : 0;
+
+                            return (
+                                <>
+                                    <div className="mt-4 grid grid-cols-3 gap-2.5 rounded-2xl border border-slate-100 bg-slate-50/90 p-3">
+                                        <div>
+                                            <p className="text-[10px] font-bold uppercase tracking-wide text-slate-400">
+                                                Precio servicio
+                                            </p>
+                                            <p className="mt-0.5 text-sm font-black text-slate-900">
+                                                {formatoMoneda(servicioInsumosActivo.precio)}
+                                            </p>
+                                        </div>
+                                        <div>
+                                            <p className="text-[10px] font-bold uppercase tracking-wide text-slate-400">
+                                                Costo insumos
+                                            </p>
+                                            <p className="mt-0.5 text-sm font-black text-amber-700">
+                                                {formatoMoneda(costoInsumos)}
+                                            </p>
+                                        </div>
+                                        <div>
+                                            <p className="text-[10px] font-bold uppercase tracking-wide text-slate-400">
+                                                Margen bruto
+                                            </p>
+                                            <p
+                                                className={`mt-0.5 text-sm font-black ${
+                                                    margenEstimado < 0 ? "text-rose-700" : "text-emerald-700"
+                                                }`}
+                                            >
+                                                {formatoMoneda(margenEstimado)}{" "}
+                                                <span className="text-[10px] font-bold">
+                                                    ({porcentajeMargen}%)
+                                                </span>
+                                            </p>
+                                        </div>
+                                    </div>
+
+                                    <div className="mt-4 space-y-2">
+                                        {insumosDelServicio.map((item) => {
+                                            const prod = productosInventario.find(
+                                                (p) => p.id === item.producto_id
+                                            );
+                                            const subtotalCosto =
+                                                Number(item.cantidad || 0) * Number(prod?.costo_compra || 0);
+                                            return (
+                                                <div
+                                                    key={item.id}
+                                                    className="flex items-center justify-between rounded-2xl border border-slate-100 bg-slate-50 px-4 py-3 text-xs"
+                                                >
+                                                    <div>
+                                                        <p className="font-black text-slate-800">
+                                                            {prod?.nombre || "Producto de inventario"}
+                                                        </p>
+                                                        <p className="text-[11px] font-semibold text-slate-500">
+                                                            Descuento por cita: <strong>{item.cantidad}</strong>{" "}
+                                                            {prod?.unidad || "unidad(es)"}
+                                                            {prod ? ` · Stock actual: ${prod.stock}` : ""}
+                                                            {subtotalCosto > 0
+                                                                ? ` · Costo est.: ${formatoMoneda(subtotalCosto)}`
+                                                                : ""}
+                                                        </p>
+                                                    </div>
+                                                    <button
+                                                        type="button"
+                                                        disabled={guardando}
+                                                        onClick={async () => {
+                                                            setGuardando(true);
+                                                            try {
+                                                                await eliminarServicioInsumoSupabase(item.id);
+                                                                setInsumosServicios(
+                                                                    await listarServicioInsumosSupabase()
+                                                                );
+                                                            } catch (err) {
+                                                                alert(
+                                                                    err instanceof Error
+                                                                        ? err.message
+                                                                        : "No se pudo quitar el insumo."
+                                                                );
+                                                            } finally {
+                                                                setGuardando(false);
+                                                            }
+                                                        }}
+                                                        className="rounded-xl bg-rose-50 px-3 py-1.5 text-[11px] font-bold text-rose-700 hover:bg-rose-100"
+                                                    >
+                                                        Quitar
+                                                    </button>
+                                                </div>
+                                            );
+                                        })}
+
+                                        {insumosDelServicio.length === 0 && (
+                                            <p className="rounded-2xl border border-dashed border-slate-200 py-6 text-center text-xs font-semibold text-slate-400">
+                                                Este servicio no tiene insumos vinculados todavía.
+                                            </p>
+                                        )}
+                                    </div>
+                                </>
+                            );
+                        })()}
                     </div>
                 </div>
             )}

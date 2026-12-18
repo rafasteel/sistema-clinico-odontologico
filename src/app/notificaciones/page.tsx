@@ -78,6 +78,7 @@ function iconoTipo(tipo: TipoNotificacion) {
     if (tipo === "Cobranza") return "📌";
     if (tipo === "Proveedor") return "🚚";
     if (tipo === "Inventario") return "📦";
+    if (tipo === "Laboratorio") return "🦷";
     if (tipo === "Respaldo") return "🛡️";
     if (tipo === "Presupuesto") return "🧾";
 

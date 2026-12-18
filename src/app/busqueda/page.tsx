@@ -16,6 +16,7 @@ import {
     ClipboardList,
     CreditCard,
     FileText,
+    FlaskConical,
     Package,
     Paperclip,
     Pill,
@@ -76,6 +77,10 @@ import {
     listarDocumentosSupabase,
     type DocumentoPacienteSupabase,
 } from "@/lib/supabase/documentosPacientes";
+import {
+    listarOrdenesLaboratorioSupabase,
+    type OrdenLaboratorioSupabase,
+} from "@/lib/supabase/laboratorio";
 
 type Paciente = {
     id: string;
@@ -277,7 +282,8 @@ type TipoResultado =
     | "Producto"
     | "Proveedor"
     | "Presupuesto"
-    | "Documento";
+    | "Documento"
+    | "Laboratorio";
 
 type ResultadoBusqueda = {
     id: string;
@@ -306,6 +312,7 @@ const tiposBusqueda: TipoResultado[] = [
     "Proveedor",
     "Presupuesto",
     "Documento",
+    "Laboratorio",
 ];
 
 function numero(valor: unknown) {
@@ -356,6 +363,7 @@ function colorTipo(tipo: ResultadoBusqueda["tipo"]) {
     if (tipo === "Producto") return "bg-orange-50 text-orange-700";
     if (tipo === "Proveedor") return "bg-lime-50 text-lime-700";
     if (tipo === "Presupuesto") return "bg-indigo-50 text-indigo-700";
+    if (tipo === "Laboratorio") return "bg-violet-50 text-violet-700";
 
     return "bg-cyan-50 text-cyan-700";
 }
@@ -373,6 +381,7 @@ function iconoTipo(tipo: ResultadoBusqueda["tipo"]) {
     if (tipo === "Producto") return <Package className="h-5 w-5" />;
     if (tipo === "Proveedor") return <Truck className="h-5 w-5" />;
     if (tipo === "Presupuesto") return <FileText className="h-5 w-5" />;
+    if (tipo === "Laboratorio") return <FlaskConical className="h-5 w-5" />;
 
     return <Paperclip className="h-5 w-5" />;
 }
@@ -583,6 +592,7 @@ export default function BusquedaGlobalPage() {
     const [proveedores, setProveedores] = useState<Proveedor[]>([]);
     const [presupuestos, setPresupuestos] = useState<Presupuesto[]>([]);
     const [documentos, setDocumentos] = useState<DocumentoPaciente[]>([]);
+    const [ordenesLaboratorio, setOrdenesLaboratorio] = useState<OrdenLaboratorioSupabase[]>([]);
 
     const [busqueda, setBusqueda] = useState("");
     const [tipoFiltro, setTipoFiltro] = useState<TipoResultado>("Todos");
@@ -612,13 +622,17 @@ export default function BusquedaGlobalPage() {
                 setConfiguracion(obtenerConfiguracionClinica());
             }
 
-            const [listas, doctoresSupabase, serviciosSupabase, productosSupabase, proveedoresSupabase, presupuestosSupabase, documentosSupabase] = await Promise.all([
+            const [listas, doctoresSupabase, serviciosSupabase, productosSupabase, proveedoresSupabase, presupuestosSupabase, documentosSupabase, ordenesLabSupabase] = await Promise.all([
                 cargarListasOperativas(perfil.rol === "CAJA" ? ["ventas", "cuentas_cobrar"] : ["pacientes", "citas", "ventas", "cuentas_cobrar", "notas_clinicas", "tratamientos", "recetas"]),
                 consultarSegunRol(perfil.rol, "doctores", () => listarDoctoresSupabase()),
                 consultarSegunRol(perfil.rol, "servicios", () => listarServiciosSupabase()),
                 consultarSegunRol(perfil.rol, "productos", () => listarProductosInventarioSupabase()),
                 consultarSegunRol(perfil.rol, "proveedores", () => listarProveedoresSupabase()),
-                listarPresupuestosSupabase(), listarDocumentosSupabase(),
+                listarPresupuestosSupabase(),
+                listarDocumentosSupabase(),
+                puedeAccederRuta(perfil.rol, "/laboratorio")
+                    ? listarOrdenesLaboratorioSupabase().catch(() => [])
+                    : Promise.resolve([]),
             ]);
             const { pacientes: pacientesSupabase, citas: citasSupabase, ventas: ventasSupabase, cuentas_cobrar: cuentasSupabase } = listas;
 
@@ -703,6 +717,7 @@ export default function BusquedaGlobalPage() {
 
             setPresupuestos(presupuestosLocales);
             setDocumentos(documentosSupabaseConvertidos);
+            setOrdenesLaboratorio(ordenesLabSupabase);
         } catch (errorActual) {
             if (carga !== cargaActual.current) return;
             const mensaje =
@@ -746,7 +761,7 @@ export default function BusquedaGlobalPage() {
             fecha: cita.fecha,
             estado: cita.estado,
             monto: cita.costo || 0,
-            href: "/agenda",
+            href: cita.fecha ? `/agenda?fecha=${encodeURIComponent(cita.fecha)}` : "/agenda",
         }));
 
         const resultadosNotas: ResultadoBusqueda[] = notas.map((nota) => ({
@@ -901,6 +916,20 @@ export default function BusquedaGlobalPage() {
             })
         );
 
+        const resultadosLaboratorio: ResultadoBusqueda[] = ordenesLaboratorio.map(
+            (orden) => ({
+                id: `LAB-${orden.id}`,
+                tipo: "Laboratorio",
+                titulo: `${orden.tipo_trabajo}${orden.pieza_dental ? ` · Pieza ${orden.pieza_dental}` : ""}`,
+                subtitulo: `${orden.paciente_nombre || "Paciente"} · Lab: ${orden.laboratorio_nombre}`,
+                detalle: `${orden.color_tono ? `Tono: ${orden.color_tono} · ` : ""}${orden.fecha_entrega_estimada ? `Entrega est.: ${fechaLegible(orden.fecha_entrega_estimada)}` : "Sin fecha estimada"}`,
+                fecha: orden.fecha_envio || String(orden.creado_en || "").slice(0, 10),
+                estado: orden.estado,
+                monto: numero(orden.costo),
+                href: "/laboratorio",
+            })
+        );
+
         return [
             ...resultadosPacientes,
             ...resultadosCitas,
@@ -915,6 +944,7 @@ export default function BusquedaGlobalPage() {
             ...resultadosProveedores,
             ...resultadosPresupuestos,
             ...resultadosDocumentos,
+            ...resultadosLaboratorio,
         ].filter(resultado => puedeAccederRuta(perfil.rol, resultado.href)).sort((a, b) => b.fecha.localeCompare(a.fecha));
     }, [
         pacientes,
@@ -930,6 +960,7 @@ export default function BusquedaGlobalPage() {
         proveedores,
         presupuestos,
         documentos,
+        ordenesLaboratorio,
         configuracion.simboloMoneda, perfil.rol,
     ]);
 

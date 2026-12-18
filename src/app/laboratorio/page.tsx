@@ -2,7 +2,7 @@
 
 import { useCargaInicial } from "@/hooks/useCargaInicial";
 import Link from "next/link";
-import { FormEvent, useMemo, useState } from "react";
+import { FormEvent, useMemo, useRef, useState } from "react";
 import {
     AlertTriangle,
     Calendar,
@@ -29,6 +29,8 @@ import {
     listarDoctoresSupabase,
     type DoctorSupabase,
 } from "@/lib/supabase/doctoresServicios";
+import { cargarListasOperativas } from "@/lib/supabase/listasOperativas";
+import type { TratamientoSupabase } from "@/lib/supabase/perfilPaciente";
 import {
     actualizarOrdenLaboratorioSupabase,
     crearOrdenLaboratorioSupabase,
@@ -72,6 +74,7 @@ type FormularioOrden = {
     pacienteNombre: string;
     doctorId: string;
     doctorNombre: string;
+    tratamientoId: string;
     laboratorioNombre: string;
     tipoTrabajo: TipoTrabajoLaboratorio;
     piezaDental: string;
@@ -89,6 +92,7 @@ function formularioInicial(): FormularioOrden {
         pacienteNombre: "",
         doctorId: "",
         doctorNombre: "",
+        tratamientoId: "",
         laboratorioNombre: "",
         tipoTrabajo: "Corona",
         piezaDental: "",
@@ -122,6 +126,8 @@ export default function LaboratorioDentalPage() {
     const [ordenes, setOrdenes] = useState<OrdenLaboratorioSupabase[]>([]);
     const [pacientes, setPacientes] = useState<PacienteSupabase[]>([]);
     const [doctores, setDoctores] = useState<DoctorSupabase[]>([]);
+    const [tratamientosPaciente, setTratamientosPaciente] = useState<TratamientoSupabase[]>([]);
+    const contextoUrlAplicado = useRef(false);
 
     const [busqueda, setBusqueda] = useState("");
     const [filtroEstado, setFiltroEstado] = useState<EstadoOrdenLaboratorio | "Todos">("Todos");
@@ -146,9 +152,28 @@ export default function LaboratorioDentalPage() {
                 listarPacientesSupabase(),
                 listarDoctoresSupabase(),
             ]);
+            const pacientesActivos = listaPacientes.filter((p) => p.estado === "Activo");
             setOrdenes(listaOrdenes);
-            setPacientes(listaPacientes.filter((p) => p.estado === "Activo"));
+            setPacientes(pacientesActivos);
             setDoctores(listaDoctores.filter((d) => d.estado === "Activo"));
+
+            if (!contextoUrlAplicado.current && typeof window !== "undefined") {
+                contextoUrlAplicado.current = true;
+                const pacienteParam = new URLSearchParams(window.location.search).get("pacienteId");
+                if (pacienteParam) {
+                    const encontrado = pacientesActivos.find((p) => p.id === pacienteParam);
+                    if (encontrado) {
+                        setOrdenEditandoId(null);
+                        setFormulario({
+                            ...formularioInicial(),
+                            pacienteId: encontrado.id,
+                            pacienteNombre: encontrado.nombre,
+                        });
+                        setModalAbierto(true);
+                        void cargarTratamientosDePaciente(encontrado.id);
+                    }
+                }
+            }
         } catch (err) {
             setError(err instanceof Error ? err.message : "No se pudo cargar el módulo de laboratorio.");
         } finally {
@@ -198,8 +223,24 @@ export default function LaboratorioDentalPage() {
         });
     }, [ordenes, busqueda, filtroEstado]);
 
+    async function cargarTratamientosDePaciente(pacienteId: string) {
+        if (!pacienteId) {
+            setTratamientosPaciente([]);
+            return;
+        }
+        try {
+            const listas = await cargarListasOperativas(["tratamientos"], {
+                paciente_id: pacienteId,
+            });
+            setTratamientosPaciente(listas.tratamientos);
+        } catch {
+            setTratamientosPaciente([]);
+        }
+    }
+
     function abrirNuevaOrden() {
         setOrdenEditandoId(null);
+        setTratamientosPaciente([]);
         setFormulario(formularioInicial());
         setModalAbierto(true);
     }
@@ -211,6 +252,7 @@ export default function LaboratorioDentalPage() {
             pacienteNombre: orden.paciente_nombre || "",
             doctorId: orden.doctor_id || "",
             doctorNombre: orden.doctor_nombre || "",
+            tratamientoId: orden.tratamiento_id || "",
             laboratorioNombre: orden.laboratorio_nombre || "",
             tipoTrabajo: orden.tipo_trabajo,
             piezaDental: orden.pieza_dental || "",
@@ -222,6 +264,11 @@ export default function LaboratorioDentalPage() {
             observaciones: orden.observaciones || "",
         });
         setModalAbierto(true);
+        if (orden.paciente_id) {
+            void cargarTratamientosDePaciente(orden.paciente_id);
+        } else {
+            setTratamientosPaciente([]);
+        }
     }
 
     async function guardarOrden(event: FormEvent<HTMLFormElement>) {
@@ -250,6 +297,7 @@ export default function LaboratorioDentalPage() {
                 paciente_nombre: pacienteNombre,
                 doctor_id: formulario.doctorId || null,
                 doctor_nombre: doctorNombre,
+                tratamiento_id: formulario.tratamientoId || null,
                 laboratorio_nombre: formulario.laboratorioNombre.trim(),
                 tipo_trabajo: formulario.tipoTrabajo,
                 pieza_dental: formulario.piezaDental.trim(),
@@ -624,7 +672,9 @@ export default function LaboratorioDentalPage() {
                                                 ...prev,
                                                 pacienteId: e.target.value,
                                                 pacienteNombre: sel?.nombre || prev.pacienteNombre,
+                                                tratamientoId: "",
                                             }));
+                                            void cargarTratamientosDePaciente(e.target.value);
                                         }}
                                         className="w-full rounded-xl border border-slate-200 px-3 py-2.5 text-xs font-semibold text-slate-800 outline-none focus:border-teal-500"
                                     >
@@ -661,6 +711,31 @@ export default function LaboratorioDentalPage() {
                                         ))}
                                     </select>
                                 </div>
+
+                                {tratamientosPaciente.length > 0 && (
+                                    <div className="md:col-span-2">
+                                        <label className="mb-1 block text-xs font-bold text-slate-700">
+                                            Tratamiento vinculado (opcional)
+                                        </label>
+                                        <select
+                                            value={formulario.tratamientoId}
+                                            onChange={(e) =>
+                                                setFormulario((prev) => ({
+                                                    ...prev,
+                                                    tratamientoId: e.target.value,
+                                                }))
+                                            }
+                                            className="w-full rounded-xl border border-slate-200 px-3 py-2.5 text-xs font-semibold text-slate-800 outline-none focus:border-teal-500"
+                                        >
+                                            <option value="">Sin tratamiento específico</option>
+                                            {tratamientosPaciente.map((t) => (
+                                                <option key={t.id} value={t.id}>
+                                                    {t.nombre} ({t.estado})
+                                                </option>
+                                            ))}
+                                        </select>
+                                    </div>
+                                )}
 
                                 <div>
                                     <label className="mb-1 block text-xs font-bold text-slate-700">

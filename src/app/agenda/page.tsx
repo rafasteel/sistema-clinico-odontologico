@@ -2,7 +2,7 @@
 
 import { useCargaInicial } from "@/hooks/useCargaInicial";
 import Link from "next/link";
-import { FormEvent, useMemo, useState } from "react";
+import { FormEvent, useMemo, useRef, useState } from "react";
 import {
     Activity,
     Armchair,
@@ -395,6 +395,8 @@ export default function AgendaPage() {
     const [cargando, setCargando] = useState(true);
     const [guardando, setGuardando] = useState(false);
     const [error, setError] = useState("");
+    const [avisoAgenda, setAvisoAgenda] = useState("");
+    const contextoUrlAplicado = useRef(false);
 
     async function cargarDatos() {
         setCargando(true);
@@ -436,6 +438,24 @@ export default function AgendaPage() {
             setCitas(citasConvertidas);
             setSillones(sillonesSupabase);
             setBloqueos(bloqueosSupabase);
+
+            if (!contextoUrlAplicado.current && typeof window !== "undefined") {
+                contextoUrlAplicado.current = true;
+                const sp = new URLSearchParams(window.location.search);
+                const fechaParam = sp.get("fecha");
+                const pacienteParam = sp.get("pacienteId");
+                if (fechaParam && /^\d{4}-\d{2}-\d{2}$/.test(fechaParam)) {
+                    setFechaSeleccionada(fechaParam);
+                    setFormulario((prev) => ({ ...prev, fecha: fechaParam }));
+                }
+                if (pacienteParam) {
+                    const encontrado = pacientesConvertidos.find((p) => p.id === pacienteParam);
+                    if (encontrado) {
+                        setFormulario((prev) => ({ ...prev, pacienteId: encontrado.id }));
+                        setBusquedaPacienteCita(encontrado.nombre);
+                    }
+                }
+            }
         } catch (errorActual) {
             const mensaje =
                 errorActual instanceof Error
@@ -616,8 +636,14 @@ export default function AgendaPage() {
 
     async function cambiarEstadoCita(citaId: string, estado: EstadoCitaSupabase) {
         try {
-            await cambiarEstadoCitaSupabase(citaId, estado, citas.find(c => c.id === citaId)?.actualizadoEn);
+            const previa = citas.find((c) => c.id === citaId);
+            const actualizada = await cambiarEstadoCitaSupabase(citaId, estado, previa?.actualizadoEn);
             await cargarDatos();
+            if (estado === "Atendida" && actualizada?.insumos_descontados_en && !previa?.insumosDescontadosEn) {
+                setAvisoAgenda(
+                    `Cita de ${actualizada.paciente_nombre} marcada como Atendida. Los insumos del servicio se descontaron automáticamente del inventario.`
+                );
+            }
         } catch (errorActual) {
             const mensaje =
                 errorActual instanceof Error
@@ -871,6 +897,22 @@ export default function AgendaPage() {
                             </p>
                         </div>
                     </div>
+                </section>
+            )}
+
+            {avisoAgenda && (
+                <section className="mb-4 flex items-center justify-between gap-3 rounded-2xl border border-emerald-200 bg-emerald-50 px-5 py-3.5 text-xs font-bold text-emerald-800">
+                    <div className="flex items-center gap-2">
+                        <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" />
+                        <span>{avisoAgenda}</span>
+                    </div>
+                    <button
+                        type="button"
+                        onClick={() => setAvisoAgenda("")}
+                        className="rounded-lg px-2 py-1 text-[11px] font-bold text-emerald-700 hover:bg-emerald-100"
+                    >
+                        Cerrar
+                    </button>
                 </section>
             )}
 
@@ -1426,9 +1468,18 @@ export default function AgendaPage() {
 
                                                 <div>
                                                     <div className="flex flex-wrap items-center gap-2">
-                                                        <h4 className="text-sm font-black text-slate-800">
-                                                            {cita.pacienteNombre}
-                                                        </h4>
+                                                        {cita.pacienteId ? (
+                                                            <Link
+                                                                href={`/pacientes/${cita.pacienteId}`}
+                                                                className="text-sm font-black text-slate-800 hover:text-teal-700 hover:underline"
+                                                            >
+                                                                {cita.pacienteNombre}
+                                                            </Link>
+                                                        ) : (
+                                                            <h4 className="text-sm font-black text-slate-800">
+                                                                {cita.pacienteNombre}
+                                                            </h4>
+                                                        )}
 
                                                         <span
                                                             className={`rounded-full px-2.5 py-1 text-[10px] font-bold ${colorEstado(
@@ -1569,7 +1620,7 @@ export default function AgendaPage() {
 
                                             {cita.estado === "Atendida" && puedeAccederRuta(perfil.rol, "/caja") && (
                                                 <Link
-                                                    href="/caja"
+                                                    href={`/caja?citaId=${encodeURIComponent(cita.id)}`}
                                                     className="flex items-center gap-1.5 rounded-xl bg-emerald-50 px-3 py-2 text-[11px] font-bold text-emerald-700 hover:bg-emerald-100"
                                                 >
                                                     <CreditCard className="h-3.5 w-3.5" />

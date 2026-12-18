@@ -367,6 +367,7 @@ export default function CajaPage() {
     const posPredeterminadoId = posesActivos[0]?.id || "";
 
     const cargaActual = useRef(0);
+    const contextoUrlAplicado = useRef(false);
 
     async function cargarDatos() {
         const carga = ++cargaActual.current;
@@ -415,11 +416,95 @@ export default function CajaPage() {
             ]);
 
             if (carga !== cargaActual.current) return;
-            setCitas(citasSupabase.map(convertirCita));
-            setVentas(listas.ventas.map(convertirVenta));
-            setCuentas(listas.cuentas_cobrar.map(convertirCuenta));
+            const citasConvertidas = citasSupabase.map(convertirCita);
+            const ventasConvertidas = listas.ventas.map(convertirVenta);
+            const cuentasConvertidas = listas.cuentas_cobrar.map(convertirCuenta);
+            setCitas(citasConvertidas);
+            setVentas(ventasConvertidas);
+            setCuentas(cuentasConvertidas);
             setProductos(productosSupabase.map(convertirProducto));
             setTratamientosCobro(tratamientosSupabase);
+
+            if (!contextoUrlAplicado.current && typeof window !== "undefined") {
+                contextoUrlAplicado.current = true;
+                const sp = new URLSearchParams(window.location.search);
+                const citaParam = sp.get("citaId");
+                const pacienteParam = sp.get("pacienteId");
+                const tieneVentaActiva = (citaId: string) =>
+                    ventasConvertidas.some((v) => v.citaId === citaId && v.estado !== "Anulada");
+
+                const citaObjetivo =
+                    (citaParam
+                        ? citasConvertidas.find(
+                              (c) =>
+                                  c.id === citaParam &&
+                                  c.estado !== "Cancelada" &&
+                                  c.estado !== "No asistió" &&
+                                  !tieneVentaActiva(c.id)
+                          )
+                        : null) ||
+                    (pacienteParam
+                        ? citasConvertidas.find(
+                              (c) =>
+                                  c.pacienteId === pacienteParam &&
+                                  c.estado === "Atendida" &&
+                                  !tieneVentaActiva(c.id)
+                          )
+                        : null);
+
+                if (citaObjetivo) {
+                    setBusquedaCitaCobro(
+                        `${citaObjetivo.pacienteNombre} · ${citaObjetivo.servicioNombre} · ${citaObjetivo.fecha} ${citaObjetivo.hora}`
+                    );
+                    setFormulario((actual) => ({
+                        ...actual,
+                        citaId: citaObjetivo.id,
+                        tratamientoId: citaObjetivo.tratamientoId,
+                        pacienteId: citaObjetivo.pacienteId,
+                        clienteNombre: citaObjetivo.pacienteNombre,
+                        tipoCobro: "Tratamiento",
+                        concepto: citaObjetivo.servicioNombre,
+                        total: citaObjetivo.costo.toString(),
+                        productoId: "",
+                        cantidadProducto: "1",
+                    }));
+                    setModalCobroAbierto(true);
+                } else if (pacienteParam) {
+                    const cuentaPendiente = cuentasConvertidas.find(
+                        (c) =>
+                            c.pacienteId === pacienteParam &&
+                            c.estado !== "Pagada" &&
+                            c.estado !== "Anulada" &&
+                            c.saldo > 0
+                    );
+                    if (cuentaPendiente) {
+                        setFormularioAbono((actual) => ({
+                            ...actual,
+                            cuentaId: cuentaPendiente.id,
+                        }));
+                        setBusquedaCuentaAbono(
+                            `${cuentaPendiente.pacienteNombre} · ${cuentaPendiente.concepto}`
+                        );
+                        setModalAbonoAbierto(true);
+                    } else {
+                        const tratPendiente = tratamientosSupabase.find(
+                            (t) => t.paciente_id === pacienteParam && t.por_facturar > 0
+                        );
+                        if (tratPendiente) {
+                            setFormulario((actual) => ({
+                                ...actual,
+                                tratamientoId: tratPendiente.id,
+                                pacienteId: tratPendiente.paciente_id,
+                                clienteNombre: tratPendiente.paciente_nombre,
+                                tipoCobro: "Tratamiento",
+                                concepto: tratPendiente.nombre,
+                                total: String(tratPendiente.por_facturar),
+                            }));
+                            setModalCobroAbierto(true);
+                        }
+                    }
+                }
+            }
         } catch (errorActual) {
             if (carga !== cargaActual.current) return;
             const mensaje =

@@ -55,6 +55,14 @@ import {
     listarDocumentosPacienteSupabase,
     type DocumentoPacienteSupabase,
 } from "@/lib/supabase/documentosPacientes";
+import {
+    listarOrdenesLaboratorioPacienteSupabase,
+    type OrdenLaboratorioSupabase,
+} from "@/lib/supabase/laboratorio";
+import {
+    listarPeriodontogramasPacienteSupabase,
+    type PeriodontogramaSupabase,
+} from "@/lib/supabase/periodontograma";
 
 type Paciente = {
     id: string;
@@ -535,6 +543,8 @@ export default function ExpedientePacientePage() {
     const [ventas, setVentas] = useState<Venta[]>([]);
     const [cuentas, setCuentas] = useState<CuentaPorCobrar[]>([]);
     const [documentos, setDocumentos] = useState<DocumentoPaciente[]>([]);
+    const [ordenesLab, setOrdenesLab] = useState<OrdenLaboratorioSupabase[]>([]);
+    const [periodontogramas, setPeriodontogramas] = useState<PeriodontogramaSupabase[]>([]);
     const [cargando, setCargando] = useState(true);
     const [error, setError] = useState("");
 
@@ -549,12 +559,14 @@ export default function ExpedientePacientePage() {
                 setConfiguracion(obtenerConfiguracionClinica());
             }
 
-            const [pacienteSupabase, listas, odontogramaSupabase, presupuestosSupabase, documentosSupabase] = await Promise.all([
+            const [pacienteSupabase, listas, odontogramaSupabase, presupuestosSupabase, documentosSupabase, ordenesLabRes, periodontogramasRes] = await Promise.all([
                 obtenerPacienteSupabase(pacienteId),
                 cargarListasOperativas(["citas","notas_clinicas","tratamientos","recetas","ventas","cuentas_cobrar"], { paciente_id: pacienteId }),
                 obtenerOdontogramaSupabase(pacienteId),
                 listarPresupuestosPacienteSupabase(pacienteId),
                 listarDocumentosPacienteSupabase(pacienteId),
+                listarOrdenesLaboratorioPacienteSupabase(pacienteId).catch(() => [] as OrdenLaboratorioSupabase[]),
+                listarPeriodontogramasPacienteSupabase(pacienteId).catch(() => [] as PeriodontogramaSupabase[]),
             ]);
             const { citas: citasSupabase, notas_clinicas: notasSupabase, tratamientos: tratamientosSupabase, recetas: recetasSupabase, ventas: ventasSupabase, cuentas_cobrar: cuentasSupabase } = listas;
 
@@ -568,6 +580,8 @@ export default function ExpedientePacientePage() {
             setVentas(ventasSupabase.map(convertirVenta));
             setCuentas(cuentasSupabase.map(convertirCuenta));
             setDocumentos(documentosSupabase.map(convertirDocumento));
+            setOrdenesLab(ordenesLabRes);
+            setPeriodontogramas(periodontogramasRes);
         } catch (errorActual) {
             const mensaje =
                 errorActual instanceof Error
@@ -1640,6 +1654,62 @@ export default function ExpedientePacientePage() {
                             </div>
                         </div>
                     </section>
+
+                    {(periodontogramas.length > 0 || ordenesLab.length > 0) && (
+                        <section className="print-section mb-4 grid gap-3 md:grid-cols-2">
+                            <div className="rounded-lg border border-slate-300 p-3 print-border">
+                                <h3 className="text-[10px] font-black uppercase tracking-[0.14em] text-slate-500">
+                                    Resumen periodontal ({periodontogramas.length})
+                                </h3>
+                                {periodontogramas.length > 0 ? (
+                                    <div className="mt-2 space-y-1 text-[11px] text-slate-700">
+                                        <p className="font-bold">
+                                            Último registro: {fechaLegible(periodontogramas[0].fecha)} ·{" "}
+                                            {periodontogramas[0].doctor_nombre || "Doctor"}
+                                        </p>
+                                        <p>
+                                            Sondaje prom.: {periodontogramas[0].resumen?.profundidadPromedioMm ?? 0} mm ·
+                                            Máx.: {periodontogramas[0].resumen?.profundidadMaximaMm ?? 0} mm ·
+                                            BOP: {periodontogramas[0].resumen?.porcentajeSangrado ?? 0}% ·
+                                            Placa: {periodontogramas[0].resumen?.porcentajePlaca ?? 0}% ·
+                                            Bolsas ≥6mm: {periodontogramas[0].resumen?.sitiosBolsas6Mas ?? 0}
+                                        </p>
+                                        {periodontogramas[0].observaciones && (
+                                            <p className="text-[10px] text-slate-600">
+                                                {periodontogramas[0].observaciones}
+                                            </p>
+                                        )}
+                                    </div>
+                                ) : (
+                                    <p className="mt-2 text-[11px] text-slate-400">
+                                        Sin evaluaciones periodontales registradas.
+                                    </p>
+                                )}
+                            </div>
+
+                            <div className="rounded-lg border border-slate-300 p-3 print-border">
+                                <h3 className="text-[10px] font-black uppercase tracking-[0.14em] text-slate-500">
+                                    Órdenes de laboratorio dental ({ordenesLab.length})
+                                </h3>
+                                {ordenesLab.length > 0 ? (
+                                    <div className="mt-2 space-y-1.5 text-[11px] text-slate-700">
+                                        {ordenesLab.slice(0, 6).map((o) => (
+                                            <p key={o.id}>
+                                                <strong>{o.tipo_trabajo}</strong>
+                                                {o.pieza_dental ? ` (Pieza ${o.pieza_dental})` : ""} ·{" "}
+                                                {o.laboratorio_nombre} · {fechaLegible(o.fecha_envio)} ·{" "}
+                                                <span className="font-bold">{o.estado}</span>
+                                            </p>
+                                        ))}
+                                    </div>
+                                ) : (
+                                    <p className="mt-2 text-[11px] text-slate-400">
+                                        Sin órdenes de laboratorio registradas.
+                                    </p>
+                                )}
+                            </div>
+                        </section>
+                    )}
 
                     <section className="print-section grid gap-3 border-t border-slate-300 pt-3 md:grid-cols-[1fr_270px] print-border print:pt-2">
                         <div>

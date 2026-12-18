@@ -15,6 +15,10 @@ import {
     listarCierresCajaSupabase,
     type CierreCajaSupabase,
 } from "@/lib/supabase/cierresCaja";
+import {
+    listarOrdenesLaboratorioSupabase,
+    type OrdenLaboratorioSupabase,
+} from "@/lib/supabase/laboratorio";
 import { consultarSegunRol, puedeAccederRuta } from "@/lib/permisos";
 import {
     fechaHoyClinica,
@@ -33,6 +37,7 @@ export type TipoNotificacion =
     | "Cobranza"
     | "Proveedor"
     | "Inventario"
+    | "Laboratorio"
     | "Respaldo"
     | "Presupuesto"
     | "Sistema";
@@ -88,6 +93,7 @@ export function construirNotificacionesDesdeDatos(datos: {
     gastos: GastoSupabase[];
     cierres: CierreCajaSupabase[];
     abonosPorCuenta: Record<string, number>;
+    ordenesLaboratorio?: OrdenLaboratorioSupabase[];
 }): NotificacionInterna[] {
     const hoy = fechaHoyClinica();
     const horaActual = horaActualClinica();
@@ -359,6 +365,37 @@ export function construirNotificacionesDesdeDatos(datos: {
         });
     }
 
+    (datos.ordenesLaboratorio || []).forEach((orden) => {
+        if (orden.estado === "Anulado" || orden.estado === "Entregado") return;
+
+        if (orden.estado === "Recibido") {
+            notificaciones.push({
+                id: `lab-recibido-${orden.id}`,
+                tipo: "Laboratorio",
+                modulo: "Laboratorio Dental",
+                titulo: "Trabajo de laboratorio listo para entregar",
+                descripcion: `${orden.tipo_trabajo} de ${orden.paciente_nombre || "paciente"} (${orden.laboratorio_nombre}) ya se recibió en clínica.`,
+                prioridad: "Media",
+                fecha: orden.fecha_entrega_real || orden.fecha_envio || hoy,
+                href: "/laboratorio",
+            });
+            return;
+        }
+
+        if (orden.fecha_entrega_estimada && orden.fecha_entrega_estimada < hoy) {
+            notificaciones.push({
+                id: `lab-atrasado-${orden.id}-${orden.fecha_entrega_estimada}`,
+                tipo: "Laboratorio",
+                modulo: "Laboratorio Dental",
+                titulo: "Orden de laboratorio atrasada",
+                descripcion: `${orden.tipo_trabajo} de ${orden.paciente_nombre || "paciente"} (${orden.laboratorio_nombre}) tenía entrega estimada el ${orden.fecha_entrega_estimada}.`,
+                prioridad: "Alta",
+                fecha: orden.fecha_entrega_estimada,
+                href: "/laboratorio",
+            });
+        }
+    });
+
     return notificaciones;
 }
 
@@ -409,7 +446,7 @@ export async function cargarNotificacionesOperativasSupabase(rol: string): Promi
     const hoy = fechaHoyClinica();
     const enTresDias = fechaMasDiasClinica(3);
 
-    const [citas, listas, cuentasPagar, productos, gastos, cierres, revisadas] =
+    const [citas, listas, cuentasPagar, productos, gastos, cierres, revisadas, ordenesLaboratorio] =
         await Promise.all([
             consultarSegunRol(rol, "citas", () => listarCitasSupabase(hoy, enTresDias)),
             cargarListasOperativas(["cuentas_cobrar", "abonos_cuentas_cobrar"]),
@@ -418,6 +455,9 @@ export async function cargarNotificacionesOperativasSupabase(rol: string): Promi
             consultarSegunRol(rol, "gastos", () => listarGastosSupabase(mesActualClinica())),
             consultarSegunRol(rol, "cierres", () => listarCierresCajaSupabase()),
             obtenerNotificacionesRevisadasSupabase(),
+            puedeAccederRuta(rol, "/laboratorio")
+                ? listarOrdenesLaboratorioSupabase().catch(() => [] as OrdenLaboratorioSupabase[])
+                : Promise.resolve([] as OrdenLaboratorioSupabase[]),
         ]);
 
     const abonosPorCuenta: Record<string, number> = {};
@@ -435,6 +475,7 @@ export async function cargarNotificacionesOperativasSupabase(rol: string): Promi
         gastos,
         cierres,
         abonosPorCuenta,
+        ordenesLaboratorio,
     }).filter((n) => puedeAccederRuta(rol, n.href));
 
     return { notificaciones, revisadas };

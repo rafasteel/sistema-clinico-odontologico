@@ -84,6 +84,24 @@ export async function listarOrdenesLaboratorioSupabase(): Promise<OrdenLaborator
     return (data || []) as OrdenLaboratorioSupabase[];
 }
 
+export async function listarOrdenesLaboratorioPacienteSupabase(
+    pacienteId: string
+): Promise<OrdenLaboratorioSupabase[]> {
+    const supabase = crearClienteSupabase();
+    const { clinicaId } = await obtenerContextoClinica();
+
+    const { data, error } = await supabase
+        .from("ordenes_laboratorio")
+        .select("*")
+        .eq("clinica_id", clinicaId)
+        .eq("paciente_id", pacienteId)
+        .order("fecha_envio", { ascending: false })
+        .order("creado_en", { ascending: false });
+
+    if (error) throw new Error(error.message);
+    return (data || []) as OrdenLaboratorioSupabase[];
+}
+
 export async function crearOrdenLaboratorioSupabase(
     formulario: FormularioOrdenLaboratorioSupabase
 ): Promise<OrdenLaboratorioSupabase> {

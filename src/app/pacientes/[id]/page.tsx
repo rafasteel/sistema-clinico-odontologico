@@ -16,6 +16,7 @@ import {
     ClipboardList,
     CreditCard,
     FileText,
+    FlaskConical,
     HeartPulse,
     MapPin,
     Phone,
@@ -53,6 +54,14 @@ import {
     type RecetaSupabase,
     type TratamientoSupabase,
 } from "@/lib/supabase/perfilPaciente";
+import {
+    listarOrdenesLaboratorioPacienteSupabase,
+    type OrdenLaboratorioSupabase,
+} from "@/lib/supabase/laboratorio";
+import {
+    listarPeriodontogramasPacienteSupabase,
+    type PeriodontogramaSupabase,
+} from "@/lib/supabase/periodontograma";
 
 type Paciente = {
     id: string;
@@ -500,6 +509,8 @@ export default function PerfilPacientePage() {
     const [notas, setNotas] = useState<NotaClinica[]>([]);
     const [tratamientos, setTratamientos] = useState<Tratamiento[]>([]);
     const [recetas, setRecetas] = useState<Receta[]>([]);
+    const [ordenesLab, setOrdenesLab] = useState<OrdenLaboratorioSupabase[]>([]);
+    const [periodontogramas, setPeriodontogramas] = useState<PeriodontogramaSupabase[]>([]);
     const [cargandoPerfil, setCargandoPerfil] = useState(true);
     const [errorPerfil, setErrorPerfil] = useState("");
 
@@ -524,9 +535,11 @@ export default function PerfilPacientePage() {
                 setConfiguracion(obtenerConfiguracionClinica());
             }
 
-            const [pacienteSupabase, listas] = await Promise.all([
+            const [pacienteSupabase, listas, ordenesLabRes, periodontogramasRes] = await Promise.all([
                 obtenerPacienteSupabase(pacienteId),
                 cargarListasOperativas(["notas_clinicas", "tratamientos", "recetas", "citas", "ventas", "cuentas_cobrar"], { paciente_id: pacienteId }),
+                listarOrdenesLaboratorioPacienteSupabase(pacienteId).catch(() => [] as OrdenLaboratorioSupabase[]),
+                listarPeriodontogramasPacienteSupabase(pacienteId).catch(() => [] as PeriodontogramaSupabase[]),
             ]);
             const { notas_clinicas: notasSupabase, tratamientos: tratamientosSupabase, recetas: recetasSupabase } = listas;
             const citasSupabase = listas.citas.map(item => convertirCitaSupabase(item as unknown as Record<string, unknown>));
@@ -543,6 +556,8 @@ export default function PerfilPacientePage() {
             setCitas(citasSupabase);
             setVentas(ventasSupabase);
             setCuentas(cuentasSupabase);
+            setOrdenesLab(ordenesLabRes);
+            setPeriodontogramas(periodontogramasRes);
         } catch (error) {
             if (carga !== cargaActual.current) return;
             const mensaje =
@@ -990,7 +1005,14 @@ export default function PerfilPacientePage() {
                         Orden de estudio
                     </Link>
                     <Link
-                        href="/agenda"
+                        href={`/laboratorio?pacienteId=${encodeURIComponent(paciente.id)}`}
+                        className="flex items-center gap-2 rounded-xl bg-violet-50 px-4 py-3 text-[12px] font-bold text-violet-700 hover:bg-violet-100"
+                    >
+                        <FlaskConical className="h-4 w-4" />
+                        Orden de lab
+                    </Link>
+                    <Link
+                        href={`/agenda?pacienteId=${encodeURIComponent(paciente.id)}`}
                         className="flex items-center gap-2 rounded-xl bg-white px-4 py-3 text-[12px] font-bold text-slate-700 shadow-sm hover:bg-slate-50"
                     >
                         <Plus className="h-4 w-4" />
@@ -998,7 +1020,7 @@ export default function PerfilPacientePage() {
                     </Link>
 
                     <Link
-                        href="/caja"
+                        href={`/caja?pacienteId=${encodeURIComponent(paciente.id)}`}
                         className="flex items-center gap-2 rounded-xl bg-slate-900 px-4 py-3 text-[12px] font-bold text-white hover:bg-slate-800"
                     >
                         <BadgeDollarSign className="h-4 w-4" />
@@ -1064,6 +1086,108 @@ export default function PerfilPacientePage() {
                     </div>
                 </div>
             </section>
+
+            {(ordenesLab.length > 0 || periodontogramas.length > 0) && (
+                <section className="mt-4 grid gap-4 lg:grid-cols-2">
+                    <div className="glass-card rounded-3xl p-5">
+                        <div className="flex items-center justify-between gap-2">
+                            <h3 className="flex items-center gap-2 text-sm font-extrabold text-slate-900">
+                                <FlaskConical className="h-4 w-4 text-violet-600" />
+                                Órdenes de laboratorio ({ordenesLab.length})
+                            </h3>
+                            <Link
+                                href={`/laboratorio?pacienteId=${encodeURIComponent(paciente.id)}`}
+                                className="text-xs font-bold text-teal-700 hover:underline"
+                            >
+                                + Nueva orden
+                            </Link>
+                        </div>
+                        <div className="mt-3 space-y-2">
+                            {ordenesLab.slice(0, 4).map((o) => (
+                                <Link
+                                    key={o.id}
+                                    href="/laboratorio"
+                                    className="flex items-center justify-between gap-2 rounded-2xl border border-slate-100 bg-white px-3.5 py-2.5 text-xs hover:border-teal-200"
+                                >
+                                    <div className="min-w-0">
+                                        <p className="truncate font-bold text-slate-800">
+                                            {o.tipo_trabajo}
+                                            {o.pieza_dental ? ` · Pieza ${o.pieza_dental}` : ""} ·{" "}
+                                            {o.laboratorio_nombre}
+                                        </p>
+                                        <p className="text-[11px] text-slate-500">
+                                            Envío: {o.fecha_envio}
+                                            {o.fecha_entrega_estimada
+                                                ? ` · Promesa: ${o.fecha_entrega_estimada}`
+                                                : ""}
+                                        </p>
+                                    </div>
+                                    <span className="shrink-0 rounded-full bg-slate-100 px-2.5 py-0.5 text-[10px] font-bold text-slate-700">
+                                        {o.estado}
+                                    </span>
+                                </Link>
+                            ))}
+                            {ordenesLab.length === 0 && (
+                                <p className="text-xs text-slate-400">
+                                    Sin órdenes de laboratorio registradas.
+                                </p>
+                            )}
+                        </div>
+                    </div>
+
+                    <div className="glass-card rounded-3xl p-5">
+                        <div className="flex items-center justify-between gap-2">
+                            <h3 className="flex items-center gap-2 text-sm font-extrabold text-slate-900">
+                                <HeartPulse className="h-4 w-4 text-rose-600" />
+                                Evaluación periodontal ({periodontogramas.length})
+                            </h3>
+                            <Link
+                                href={`/pacientes/${paciente.id}/periodontograma`}
+                                className="text-xs font-bold text-teal-700 hover:underline"
+                            >
+                                Abrir periodontograma
+                            </Link>
+                        </div>
+                        {periodontogramas.length > 0 ? (
+                            <div className="mt-3 rounded-2xl border border-slate-100 bg-slate-50/70 p-4">
+                                <p className="text-xs font-bold text-slate-700">
+                                    Última evaluación: {periodontogramas[0].fecha} ·{" "}
+                                    {periodontogramas[0].doctor_nombre || "Doctor"}
+                                </p>
+                                <div className="mt-2.5 grid grid-cols-3 gap-2 text-center">
+                                    <div className="rounded-xl bg-white p-2">
+                                        <p className="text-[10px] font-semibold text-slate-400">Sondaje prom.</p>
+                                        <p className="text-sm font-black text-slate-900">
+                                            {periodontogramas[0].resumen?.profundidadPromedioMm ?? 0} mm
+                                        </p>
+                                    </div>
+                                    <div className="rounded-xl bg-white p-2">
+                                        <p className="text-[10px] font-semibold text-slate-400">Sangrado BOP</p>
+                                        <p className="text-sm font-black text-rose-600">
+                                            {periodontogramas[0].resumen?.porcentajeSangrado ?? 0}%
+                                        </p>
+                                    </div>
+                                    <div className="rounded-xl bg-white p-2">
+                                        <p className="text-[10px] font-semibold text-slate-400">Bolsas ≥6mm</p>
+                                        <p className="text-sm font-black text-amber-700">
+                                            {periodontogramas[0].resumen?.sitiosBolsas6Mas ?? 0}
+                                        </p>
+                                    </div>
+                                </div>
+                                {periodontogramas[0].observaciones && (
+                                    <p className="mt-2 text-xs text-slate-600">
+                                        {periodontogramas[0].observaciones}
+                                    </p>
+                                )}
+                            </div>
+                        ) : (
+                            <p className="mt-3 text-xs text-slate-400">
+                                Sin evaluaciones periodontales guardadas todavía.
+                            </p>
+                        )}
+                    </div>
+                </section>
+            )}
 
             {tieneAlertaClinica && (
                 <section className="mt-4 rounded-2xl border border-amber-100 bg-amber-50 p-5">
